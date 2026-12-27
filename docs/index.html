@@ -61,13 +61,14 @@
       <button type="button" data-seg="place" data-v="실온">실온</button>
     </div>
     <ul id="l-stock" data-kind="stock"></ul>
+    <button type="button" class="link flat clear" data-clear="stock" hidden>냉장고 모두 지우기</button>
   </section>
 
   <section data-view="shop" hidden>
     <div class="sub"><button type="button" data-tab="shop">살 것</button><button type="button" data-tab="stock">냉장고</button><button type="button" data-tab="supply">생필품</button><button type="button" data-tab="recipes">레시피</button></div>
     <ul id="l-shop" data-kind="shop"></ul>
     <button type="button" class="main mag wide" id="tidy" hidden>산 것 정리하기</button>
-    <button type="button" class="link flat clear" id="clearShop" hidden>목록 모두 지우기</button>
+    <button type="button" class="link flat clear" data-clear="shop" hidden>목록 모두 지우기</button>
   </section>
 
   <section data-view="supply" hidden>

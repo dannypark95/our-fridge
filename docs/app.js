@@ -571,7 +571,7 @@ function render() {
   const th = document.documentElement.dataset.theme || 'tomato';
   $$('[data-pick]').forEach(b => b.classList.toggle('on', b.dataset.pick === th));
   $('#tidy').hidden = !db.shop.some(x => x.done);
-  $('#clearShop').hidden = db.shop.length < 2;
+  $$('[data-clear]').forEach(b => { b.hidden = db[b.dataset.clear].length < 2; });
   $('#title').textContent = title();
   if (loaded && !arrived) {
     arrived = true;
@@ -682,7 +682,7 @@ function todoSheet(it, ev) {
     del: () => del('todo', it.id),
     close: () => {}
   });
-  if (isNew) $('#sheet input[name=title]').focus();
+  if (isNew) $('#sheet input[name=f_title]').focus();
 }
 
 function dayMarks() {
@@ -817,7 +817,7 @@ function sheet(html, ev, handlers, quiet) {
   $$('[data-hold]', s).forEach(b => hold(b, () => { undoable('지웠어요', () => { handlers[b.dataset.hold](); }); closeSheet(); }));
 }
 function closeSheet() { $('#dim').hidden = true; $('#sheet').innerHTML = ''; cur = null; }
-function values() { return Object.fromEntries(new FormData($('#sheet'))); }
+function values() { return Object.fromEntries([...new FormData($('#sheet'))].map(([k, v]) => [k.replace(/^f_/, ''), v])); }
 
 function hold(b, fn) {
   let t;
@@ -851,7 +851,9 @@ function field(label, name, val, attr = '') {
     const v = h < 0 ? '' : String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
     return `<label>${label}<span class="tm"><select data-h aria-label="시">${hs}</select><select data-m aria-label="분" ${h < 0 ? 'hidden' : ''}>${ms}</select><input type="hidden" name="${name}" value="${v}"></span></label>`;
   }
-  return `<label>${label}<input name="${name}" value="${esc(val)}" ${attr}></label>`;
+  // 칸 이름이 title, name이면 아이폰이 연락처 자동 완성 막대를 띄운다. 화면에서는 다른 이름을 쓰고 values()에서 되돌린다
+  const nm = name === 'title' || name === 'name' ? 'f_' + name : name;
+  return `<label>${label}<input name="${nm}" value="${esc(val)}" autocomplete="off" ${attr}></label>`;
 }
 function pick(name, opts, val) {
   return '<div class="pick">' + opts.map(([v, l]) =>
@@ -921,7 +923,7 @@ function calSheet(it, ev) {
     del: () => del('cal', it.id),
     close: () => {}
   });
-  if (isNew) $('#sheet input[name=title]').focus();
+  if (isNew) $('#sheet input[name=f_title]').focus();
 }
 
 function lines(s) { return String(s || '').split('\n').map(x => x.trim()).filter(Boolean); }
@@ -1084,7 +1086,8 @@ function suggest(kind, text, supply) {
   text = text.trim();
   const mine = supply ? db.supply.map(x => x.name) : db.stock.map(x => x.name).concat(db.shop.filter(x => x.kind !== 'supply').map(x => x.name));
   const all = [...new Set(mine.concat(supply ? SUPPLIES : FOODS.map(p => p[0])).map(x => String(x || '').trim()).filter(Boolean))];
-  const have = kind === 'supply' ? new Set(db.supply.map(x => x.name)) : kind === 'shop' ? new Set(db.shop.filter(x => !x.done).map(x => x.name)) : new Set();
+  // 이미 들어 있는 것은 후보에서 뺀다
+  const have = new Set(kind === 'supply' ? db.supply.map(x => x.name) : kind === 'shop' ? db.shop.filter(x => !x.done).map(x => x.name) : db.stock.map(x => x.name));
   // 아직 아무것도 안 쳤으면 자주 쓰는 것부터 보여 준다(전에 넣은 것, 그다음 기본 목록 순서)
   if (!text) return all.filter(n => !have.has(n)).slice(0, 10);
   const hit = all.filter(n => n !== text && !have.has(n) && n.includes(text));
@@ -1121,7 +1124,11 @@ function addQuick(kind, text, v) {
   const name = String(text || '').trim();
   if (!name) return;
   if (kind === 'shop') toast(addShop(name, v.kind === 'supply' ? 'supply' : 'food') ? name + ' 담았어요' : '이미 담겨 있어요');
-  else if (kind === 'stock') { put('stock', { id: crypto.randomUUID(), ...stockFrom(name, v.place || '') }); toast(name + ' 넣었어요'); }
+  else if (kind === 'stock') {
+    const it = stockFrom(name, v.place || '');
+    if (db.stock.some(x => x.name === it.name)) toast('이미 냉장고에 있어요');
+    else { put('stock', { id: crypto.randomUUID(), ...it }); toast(it.name + ' 넣었어요'); }
+  }
   else if (db.supply.some(x => x.name === name)) toast('이미 있어요');
   else { put('supply', { id: crypto.randomUUID(), name, st: 'ok', memo: '' }); toast(name + ' 추가했어요'); }
   if (v.kind) st.shopKind = v.kind;
@@ -1201,7 +1208,10 @@ function tidy(ev) {
           const s = db.supply.find(y => y.name === x.name);
           if (s) put('supply', { ...s, st: 'ok' });
         } else {
-          put('stock', { id: crypto.randomUUID(), ...stockFrom(String(x.name || '')) });
+          // 같은 이름이 이미 있으면 새로 만들지 않고 유통기한만 새로 산 것 기준으로 늦춘다
+          const nu = stockFrom(String(x.name || '')), ex = db.stock.find(y => y.name === nu.name);
+          if (!ex) put('stock', { id: crypto.randomUUID(), ...nu });
+          else if (nu.exp && nu.exp > (okDate(ex.exp) || '')) put('stock', { ...ex, exp: nu.exp });
           moved++;
         }
         del('shop', x.id);
@@ -1276,9 +1286,9 @@ function wire() {
     }
     if (q('#newRecipe')) return recipeForm(null, e);
     if (q('#tidy')) return tidy(e);
-    if (q('#clearShop')) {
-      const n = db.shop.length;
-      return undoable(`살 것 ${n}개를 모두 지웠어요`, () => delMany('shop', db.shop.map(x => x.id)));
+    if ((b = q('[data-clear]'))) {
+      const k = b.dataset.clear, n = db[k].length;
+      return undoable(`${k === 'shop' ? '살 것' : '냉장고'} ${n}개를 모두 지웠어요`, () => delMany(k, db[k].map(x => x.id)));
     }
     if (q('#out')) return signOut();
     if (q('#qBtn')) {
