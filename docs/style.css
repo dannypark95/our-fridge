@@ -186,6 +186,14 @@ ul.arrive li:nth-child(n+5) { animation-delay: .16s; }
 /* 설정 */
 
 .flat { display: block; padding-left: 0; }
+.face { flex: none; display: block; }
+#me { display: flex; align-items: center; gap: 12px; font-size: 18px; }
+#fam { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+#fam:not(:empty) { margin-top: 10px; }
+.mem { display: flex; align-items: center; gap: 8px; }
+#sheet .faces { gap: 10px 12px; }
+.faces span { display: block; opacity: .4; border-radius: 50%; transition: transform .2s, opacity .2s; }
+.faces input:checked + span { opacity: 1; transform: scale(1.15); }
 .small { font-size: 14px; }
 
 

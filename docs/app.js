@@ -15,7 +15,7 @@ const NAV = { home: ['home'], house: ['shop', 'stock', 'supply', 'recipes'], pla
 const GROUPS = Object.keys(NAV);
 const groupOf = t => GROUPS.find(g => NAV[g].includes(t));
 const WD = '일월화수목금토';
-const blank = () => ({ stock: [], shop: [], supply: [], recipes: [], cal: [], money: [], pot: [], todo: [], rule: [] });
+const blank = () => ({ stock: [], shop: [], supply: [], recipes: [], cal: [], money: [], pot: [], todo: [], rule: [], fam: [] });
 
 let db = blank();
 let sess = null;
@@ -512,10 +512,19 @@ function potSheet(p, ev) {
 }
 
 function meSheet(ev) {
+  const cur = db.fam.find(x => x.name === me());
+  const pickFace = cur ? cur.face : Object.keys(FACE_SHAPES).find(k => !db.fam.some(f => f.face === k)) || 'tomato';
   sheet(`<h2>이 휴대폰은 누구 것인가요</h2>
-    ${field('이름', 'name', me(), 'placeholder="적어 두면 누가 썼는지 같이 남아요"')}
+    ${field('이름', 'name', me(), 'required maxlength="12" placeholder="누가 했는지 같이 남아요"')}
+    <div class="pick faces">${Object.keys(FACE_SHAPES).map(k => `<label><input type="radio" name="face" value="${k}" ${k === pickFace ? 'checked' : ''} aria-label="${FACE_NAMES[k]}"><span>${face(k, 44)}</span></label>`).join('')}</div>
     <div class="acts"><button class="main mag">저장</button><button type="button" data-act="close">닫기</button></div>`, ev, {
-    save: v => { try { localStorage.setItem('fridge.me', v.name.trim().slice(0, 12)); } catch {} render(); },
+    save: v => {
+      const name = v.name.trim().slice(0, 12);
+      if (!name) return;
+      try { localStorage.setItem('fridge.me', name); } catch {}
+      const f = db.fam.find(x => x.name === name) || (cur && cur.name === me() ? cur : null);
+      put('fam', { ...(f || { id: crypto.randomUUID() }), name, face: FACE_SHAPES[v.face] ? v.face : 'tomato' });
+    },
     close: () => {}
   });
 }
@@ -524,7 +533,8 @@ const SK = '<li class="sk"></li>'.repeat(4);
 function render() {
   if (!db.pot.some(p => p.id === st.pot)) st.pot = db.pot[0] ? db.pot[0].id : '';
   $('#potSeg').innerHTML = db.pot.length > 1 ? db.pot.map(p => `<button type="button" data-seg="pot" data-v="${esc(p.id)}">${esc(p.name)}</button>`).join('') : '';
-  $('#me').textContent = me() ? me() + '의 휴대폰' : '이 휴대폰 이름 정하기';
+  $('#me').innerHTML = (faceOf(me(), 56) || '') + `<span>${me() ? esc(me()) : '이름과 그림 정하기'}</span>`;
+  $('#fam').innerHTML = db.fam.filter(f => f.name !== me()).map(f => `<span class="mem">${face(f.face, 40)}<span>${esc(f.name)}</span></span>`).join('');
   $$('[data-seg]').forEach(b => b.classList.toggle('on', st[b.dataset.seg] === b.dataset.v));
   const lists = { stock: rStock, shop: rShop, supply: rSupply, recipes: rRecipes, money: rMoney, todo: rTodo };
   for (const k in lists) $('#l-' + k).innerHTML = loaded ? lists[k]() : SK;
@@ -560,9 +570,32 @@ function setTab(t) {
   render();
 }
 
+/* 가족과 프로필 그림. 그림은 직접 그린 것만 쓴다(기본 이모지 아님) */
+const FACE_SHAPES = {
+  tomato: '<circle cx="20" cy="23" r="14" fill="#e8503a"/><path d="M20 11c-2-3-5-4-7-3 2 1 3 2 4 4-2 0-4 1-5 2 3 1 6 0 8-1 2 1 5 2 8 1-1-1-3-2-5-2 1-2 2-3 4-4-2-1-5 0-7 3z" fill="#3f9b57"/>',
+  egg: '<ellipse cx="20" cy="22" rx="12.5" ry="15" fill="#fff4dc" stroke="#e6d3ab" stroke-width="1.2"/>',
+  tofu: '<rect x="6.5" y="9" width="27" height="25" rx="8" fill="#fbf6ea" stroke="#e3d8bf" stroke-width="1.2"/>',
+  peach: '<path d="M20 36c-9 0-14-6-14-13 0-6 4-10 8.500-10 2.500 0 4.200 1 5.500 2.600 1.300-1.600 3-2.600 5.500-2.600C30 13 34 17 34 23c0 7-5 13-14 13z" fill="#ffb1a3"/><path d="M21 12c0-4 3-7 7-7 0 4-3 7-7 7z" fill="#58a55c"/>',
+  broccoli: '<circle cx="12" cy="17" r="8" fill="#4f9d58"/><circle cx="28" cy="17" r="8" fill="#4f9d58"/><circle cx="20" cy="12" r="8.500" fill="#4f9d58"/><circle cx="20" cy="24" r="12" fill="#62b36a"/>',
+  bread: '<path d="M8 16a7 7 0 0 1 7-7h10a7 7 0 0 1 7 7c0 2-1 3.500-2.500 4.500V31a3.500 3.500 0 0 1-3.500 3.500H14A3.500 3.500 0 0 1 10.500 31V20.500C9 19.500 8 18 8 16z" fill="#f4d19c" stroke="#d6a763" stroke-width="1.200"/>',
+  berry: '<circle cx="20" cy="23" r="13.500" fill="#6670d6"/><path d="M20 12.500l-2.600-3.500 2.600 1.200 2.600-1.200z" fill="#3c4296"/>',
+  lemon: '<path d="M5 23c0-7 6.500-12 15-12s15 5 15 12-6.500 12-15 12S5 30 5 23z" fill="#ffd84f"/><path d="M4 22l2.500 1.500L4 25zM36 22l-2.500 1.500L36 25z" fill="#f2c230"/>'
+};
+const FACE_NAMES = { tomato: '토마토', egg: '계란', tofu: '두부', peach: '복숭아', broccoli: '브로콜리', bread: '식빵', berry: '블루베리', lemon: '레몬' };
+function face(key, size = 28) {
+  const shape = (FACE_SHAPES[key] || '').replace(/(\.\d)00/g, '$1');
+  if (!shape) return '';
+  return `<svg class="face" viewBox="0 0 40 40" width="${size}" height="${size}" aria-hidden="true">${shape}<circle cx="15" cy="23" r="1.5" fill="#2b2420"/><circle cx="25" cy="23" r="1.5" fill="#2b2420"/><path d="M17.3 26.8q2.7 2.6 5.400 0" fill="none" stroke="#2b2420" stroke-width="1.400" stroke-linecap="round"/><circle cx="11.5" cy="27" r="2.200" fill="#ff7b7b" opacity=".45"/><circle cx="28.500" cy="27" r="2.200" fill="#ff7b7b" opacity=".45"/></svg>`.replace(/(\.\d)00/g, '$1');
+}
+function faceOf(name, size) {
+  const f = db.fam.find(x => x.name === name);
+  return f ? face(f.face, size) : '';
+}
+
 /* 할 일 */
 function names() {
   const s = new Set();
+  for (const x of db.fam) if (x.name) s.add(x.name);
   if (me()) s.add(me());
   for (const x of db.money) if (x.who) s.add(x.who);
   for (const x of db.todo) if (x.who && x.who !== '같이') s.add(x.who);
@@ -579,7 +612,7 @@ function dueText(s) {
 function todoRow(x) {
   const due = okDate(x.due) && !x.done ? dueText(x.due) : null;
   const who = esc(x.who || '누구나');
-  return `<li data-id="${esc(x.id)}" class="${x.done ? 'done' : ''}"><button type="button" class="chk ${x.done ? 'on' : ''} ${pulse === x.id ? 'squash' : ''}" data-do="check" aria-label="했어요"></button><button type="button" class="txt" data-do="edit"><b>${esc(x.title)}</b><small><span class="soft">${who}</span>${due ? `<span class="soft"> · </span><span class="${due[1] ? 'red' : 'soft'}">${esc(due[0])}</span>` : ''}</small></button></li>`;
+  return `<li data-id="${esc(x.id)}" class="${x.done ? 'done' : ''}"><button type="button" class="chk ${x.done ? 'on' : ''} ${pulse === x.id ? 'squash' : ''}" data-do="check" aria-label="했어요"></button><button type="button" class="txt" data-do="edit"><b>${esc(x.title)}</b><small><span class="soft">${who}</span>${due ? `<span class="soft"> · </span><span class="${due[1] ? 'red' : 'soft'}">${esc(due[0])}</span>` : ''}</small></button>${x.who === '같이' ? db.fam.map(f => face(f.face, 26)).join('') : faceOf(x.who, 30)}</li>`;
 }
 function todoSort(a, b) {
   const ka = okDate(a.due) || '9', kb = okDate(b.due) || '9';

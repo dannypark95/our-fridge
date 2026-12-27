@@ -55,6 +55,7 @@ docs(kind, id, data jsonb, updated) 테이블 하나.
 | pot | name, limit(정해진 금액, 없으면 빈칸) |
 | todo | title, who(이름·같이·빈칸은 누구나), due(YYYY-MM-DD 또는 빈칸), done, at |
 | rule | name, amt, day(매달 며칠), type(out·in), pot. 눌러서 적으면 money에 rule(id)이 남는다 |
+| fam | name, face(프로필 그림 이름: tomato·egg·tofu·peach·broccoli·bread·berry·lemon) |
 
 같은 항목을 동시에 고치면 나중에 저장한 쪽이 남는다. 변경은 docs_rev()를 5초마다 불러 확인한다.
 
@@ -75,7 +76,7 @@ docs(kind, id, data jsonb, updated) 테이블 하나.
   - 금액, 분류, 메모만 저장한다. 계좌번호, 카드번호, 금융 계정 비밀번호는 저장하지 않는다
   - 토스·은행 자동 연동은 하지 않는다. 개인에게 열린 API가 없고 로그인을 흉내 내는 방식은 쓰지 않는다. 대신 내려받은 CSV를 올리면 날짜, 금액, 내용만 읽어 넣는다(parseBank). 실제 토스 파일로는 아직 확인하지 못했다. 엑셀(xlsx)은 읽지 못한다
   - pot에 정해진 금액이 있으면(복지카드) 전체 기간의 남은 돈을, 없으면(월급) 그 달에 들어온 돈과 나간 돈을 보여 준다
-  - 누가 썼는지는 휴대폰마다 정한 이름(localStorage)으로 남긴다
+  - 누가 썼는지는 휴대폰마다 정한 이름(localStorage의 fridge.me)으로 남긴다. 이름과 프로필 그림은 fam에 같이 저장해 두 휴대폰에서 똑같이 보인다. 프로필 그림도 app.js에 직접 그린 SVG다
 - 빌드 도구나 프레임워크를 들이지 않는다. 필요해지면 먼저 묻는다
 - 휴대폰 화면(390px)이 기준이다
 - 아래 탭은 다섯 개: 오늘, 살림(살 것·냉장고·생필품·레시피), 계획(달력·할 일), 가계부, 우리집(설정). 탭을 더 늘리지 않고 탭 안에서 나눈다
