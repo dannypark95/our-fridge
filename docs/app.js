@@ -805,21 +805,30 @@ function undoable(msg, fn) {
 
 /* 창: 누른 자리에서 열린다 */
 let cur = null;
+// 창은 아래에서 밀려 올라오고, 닫을 때는 아래로 내려간다. quiet는 내용만 바꿀 때(움직임 없이)
+let closeT;
 function sheet(html, ev, handlers, quiet) {
   const d = $('#dim'), s = $('#sheet');
+  clearTimeout(closeT);
+  const wasOpen = !d.hidden && !d.classList.contains('closing');
+  d.classList.remove('closing');
+  s.style.transform = '';
   s.innerHTML = html;
   d.hidden = false;
   cur = handlers;
-  if (!quiet) {
-    const r = s.getBoundingClientRect();
-    const x = ev && ev.clientX ? ev.clientX - r.left : r.width / 2;
-    const y = ev && ev.clientY ? ev.clientY - r.top : r.height / 2;
-    s.style.transformOrigin = `${x}px ${y}px`;
+  if (!quiet && !wasOpen) {
     s.classList.remove('open'); void s.offsetWidth; s.classList.add('open');
-    s.scrollTop = 0;
   }
+  if (!quiet) s.scrollTop = 0;
 }
-function closeSheet() { $('#dim').hidden = true; $('#sheet').innerHTML = ''; cur = null; }
+function closeSheet() {
+  const d = $('#dim');
+  cur = null;
+  if (d.hidden) return;
+  d.classList.add('closing');
+  clearTimeout(closeT);
+  closeT = setTimeout(() => { d.hidden = true; d.classList.remove('closing'); $('#sheet').innerHTML = ''; $('#sheet').style.transform = ''; }, 230);
+}
 function values() { return Object.fromEntries([...new FormData($('#sheet'))].map(([k, v]) => [k.replace(/^f_/, ''), v])); }
 
 // 날짜는 휴대폰 기본 표시("Dec 30, 2026") 대신 한글로 보여 준다. 기본 날짜 칸은 투명하게 위에 겹쳐 두어 누르면 달력이 뜬다
@@ -1320,6 +1329,24 @@ function wire() {
     m.hidden = h.value === '';
     tm.querySelector('input[type=hidden]').value = h.value === '' ? '' : String(h.value).padStart(2, '0') + ':' + String(m.value).padStart(2, '0');
   });
+  // 창 맨 위에서 아래로 끌어내리면 닫힌다
+  let dy0 = null, dyd = 0;
+  const sh = $('#sheet');
+  sh.addEventListener('touchstart', e => { dy0 = sh.scrollTop <= 0 && !e.target.closest('input, textarea, select') ? e.touches[0].clientY : null; dyd = 0; }, { passive: true });
+  sh.addEventListener('touchmove', e => {
+    if (dy0 === null) return;
+    dyd = Math.max(0, e.touches[0].clientY - dy0);
+    if (sh.scrollTop > 0) { dyd = 0; dy0 = null; sh.style.transform = ''; return; }
+    sh.style.transition = 'none';
+    sh.style.transform = 'translateY(' + dyd + 'px)';
+  }, { passive: true });
+  sh.addEventListener('touchend', () => {
+    if (dy0 === null) return;
+    dy0 = null;
+    sh.style.transition = '';
+    if (dyd > 90) closeSheet(); else sh.style.transform = '';
+  }, { passive: true });
+
   $('#sheet').addEventListener('focusin', e => {
     if (e.target.matches('input, textarea')) setTimeout(() => e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350);
   });

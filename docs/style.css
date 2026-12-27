@@ -278,8 +278,15 @@ nav em { position: absolute; top: 2px; left: calc(50% + 12px); font-style: norma
   background: var(--white); width: min(100%, 480px); max-height: 92%; overflow-y: auto; overscroll-behavior: contain;
   border-radius: 14px 14px 0 0; padding: 24px 20px 0;
 }
-#sheet.open { animation: pop .3s cubic-bezier(.2, .9, .3, 1.12); }
-@keyframes pop { from { transform: scale(.45); opacity: 0; } }
+#sheet { transition: transform .26s cubic-bezier(.2, .9, .3, 1); }
+#sheet.open { animation: up .34s cubic-bezier(.2, .9, .3, 1); }
+@keyframes up { from { transform: translateY(100%); } }
+#dim { animation: dim .22s ease-out; }
+@keyframes dim { from { background: transparent; } }
+#dim.closing { background: transparent; transition: background .22s; }
+#dim.closing #sheet { transform: translateY(100%) !important; transition: transform .22s ease-in; }
+/* 끌어내릴 수 있다는 표시 */
+#sheet::before { content: ''; display: block; width: 38px; height: 5px; border-radius: 3px; margin: -12px auto 14px; background: color-mix(in srgb, var(--ink) 18%, transparent); }
 #sheet label { display: block; font-size: 14px; margin-top: 14px; }
 #sheet label input, #sheet label textarea { margin-top: 4px; font-size: 16px; }
 .date { position: relative; display: block; margin-top: 4px; }
