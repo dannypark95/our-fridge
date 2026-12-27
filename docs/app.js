@@ -42,6 +42,12 @@ function parse(s) { const [y, m, d] = s.split('-').map(Number); return new Date(
 function okDate(s) { return /^\d{4}-\d\d-\d\d$/.test(s || '') ? s : ''; }
 function dday(s) { return Math.round((parse(s) - parse(today())) / 864e5); }
 function nice(s) { const d = parse(s); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${WD[d.getDay()]}요일`; }
+function niceTime(t) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || ''));
+  if (!m) return '';
+  const h = Number(m[1]);
+  return (h < 12 ? '오전 ' : '오후 ') + (h % 12 || 12) + ':' + m[2];
+}
 function plus(days) { const d = new Date(); d.setDate(d.getDate() + days); return ymd(d); }
 
 /* 서버 */
@@ -220,7 +226,7 @@ function rRecipes() {
 }
 
 function calRow(x, withDate) {
-  const sub = [withDate ? nice(x.date) : '', x.time, x.who, x.memo].filter(Boolean).map(esc).join(' · ');
+  const sub = [withDate ? nice(x.date) : '', niceTime(x.time), x.who, x.memo].filter(Boolean).map(esc).join(' · ');
   return `<li data-id="${esc(x.id)}"><button type="button" class="txt" data-do="edit"><b>${esc(x.title)}</b><small class="soft">${sub}</small></button>${x.who === '같이' ? db.fam.map(f => face(f.face, 26)).join('') : faceOf(x.who, 30)}</li>`;
 }
 
@@ -693,7 +699,7 @@ function rHome() {
   const byTime = (a, b) => String(a.time || '').localeCompare(String(b.time || ''));
   const ev = db.cal.filter(x => x.date === t).sort(byTime);
   const nx = db.cal.filter(x => okDate(x.date) && x.date > t).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : byTime(a, b))[0];
-  if (ev.length) out.push(block('cal', `오늘 일정 ${ev.length}개`, ev.map(x => line(x.title, x.time)).join('')));
+  if (ev.length) out.push(block('cal', `오늘 일정 ${ev.length}개`, ev.map(x => line(x.title, niceTime(x.time))).join('')));
   else if (nx) out.push(block('cal', '다가오는 일정', line(nx.title, nice(nx.date))));
 
   const td = db.todo.filter(x => !x.done && okDate(x.due) && x.due <= t).sort(todoSort);
@@ -808,6 +814,17 @@ function field(label, name, val, attr = '') {
   if (attr.includes('type="date"')) {
     const t = dateText(val);
     return `<label>${label}<span class="date"><span class="dv ${t ? '' : 'soft'}">${t || '날짜 없음'}</span><input name="${name}" value="${esc(val)}" ${attr}></span></label>`;
+  }
+  // 시간은 휴대폰 기본 고르기(1분 단위) 대신 시와 분(5분 단위)을 따로 고른다
+  if (attr.includes('type="time"')) {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(val || ''));
+    let h = m ? Number(m[1]) : -1, mi = m ? Math.round(Number(m[2]) / 5) * 5 : 0;
+    if (mi === 60) { mi = 0; h = (h + 1) % 24; }
+    const hl = x => (x < 12 ? '오전 ' : '오후 ') + (x % 12 || 12) + '시';
+    const hs = '<option value="">시간 없음</option>' + Array.from({ length: 24 }, (_, x) => `<option value="${x}" ${x === h ? 'selected' : ''}>${hl(x)}</option>`).join('');
+    const ms = Array.from({ length: 12 }, (_, x) => `<option value="${x * 5}" ${x * 5 === mi ? 'selected' : ''}>${String(x * 5).padStart(2, '0')}분</option>`).join('');
+    const v = h < 0 ? '' : String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
+    return `<label>${label}<span class="tm"><select data-h aria-label="시">${hs}</select><select data-m aria-label="분" ${h < 0 ? 'disabled' : ''}>${ms}</select><input type="hidden" name="${name}" value="${v}"></span></label>`;
   }
   return `<label>${label}<input name="${name}" value="${esc(val)}" ${attr}></label>`;
 }
@@ -1230,6 +1247,13 @@ function wire() {
     if (f) setTimeout(() => renderSug(f), 300);
   });
 
+  $('#sheet').addEventListener('change', e => {
+    const tm = e.target.closest('.tm');
+    if (!tm) return;
+    const h = tm.querySelector('[data-h]'), m = tm.querySelector('[data-m]');
+    m.disabled = h.value === '';
+    tm.querySelector('input[type=hidden]').value = h.value === '' ? '' : String(h.value).padStart(2, '0') + ':' + String(m.value).padStart(2, '0');
+  });
   $('#sheet').addEventListener('focusin', e => {
     if (e.target.matches('input, textarea')) setTimeout(() => e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350);
   });
