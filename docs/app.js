@@ -33,7 +33,7 @@ function saveLocal() {
   try { localStorage.setItem('fridge.db', JSON.stringify(db)); localStorage.setItem('fridge.q', JSON.stringify(queue)); } catch {}
 }
 
-const st = { tab: 'home', sub: {}, place: '전체', shopKind: 'food', fav: 'all', q: '', day: today(), ym: null, mm: null, pot: '', store: '', showDone: false };
+const st = { tab: 'home', sub: {}, place: '전체', shopKind: 'food', fav: 'all', q: '', day: today(), ym: null, mm: null, pot: '', store: '', showDone: false, allRules: false };
 
 /* 날짜 */
 function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
@@ -353,6 +353,10 @@ const CAT_PICS = {
   주거: () => '<path d="M4.5 11 12 4.5l7.5 6.5v8.5h-15z" fill="#fff1c9"/><path d="M10 19.5v-5h4v5"/>',
   의료: () => '<rect x="4.5" y="7" width="15" height="12.5" rx="2.5" fill="#ffe1e1"/><path d="M9.5 7V4.8h5V7M12 10.5V16M9.2 13.2h5.6"/>',
   여가: () => '<path d="M4 8h16v3a1.8 1.8 0 0 0 0 3.6v2.9H4v-2.9a1.8 1.8 0 0 0 0-3.6z" fill="#efe3ff"/><path d="M14.5 8.6v1.6M14.5 12v1.6M14.5 15.4v1.6"/>',
+  카드값: () => '<rect x="3.5" y="6" width="17" height="12" rx="2.5" fill="#e3effc"/><path d="M3.5 10h17M7 14.5h4"/>',
+  고정비: () => CAT_PICS.주거(),
+  구독: () => '<rect x="4" y="5.5" width="16" height="11.5" rx="2.5" fill="#ffe1e1"/><path d="M10.5 9v4.6l4-2.3zM8.5 20h7"/>',
+  '저축·용돈': () => '<path d="M5 11.5c0-3 3-5 7-5s7 2 7 5c0 2-1.2 3.5-3 4.4V18h-2.5v-1.2h-3V18H8v-2.1c-1.8-.9-3-2.4-3-4.4z" fill="#ffe9ef"/><path d="M10.5 6.7h3M16 10.8h.01"/>',
   경조사: () => '<rect x="4" y="6.5" width="16" height="12" rx="2" fill="#ffe9ef"/><path d="M4.6 7.6 12 13l7.4-5.4"/>',
 };
 function catPic(c) { return `<svg class="pic" viewBox="0 0 24 24" aria-hidden="true">${(CAT_PICS[c] || (() => PICS.box))()}</svg>`; }
@@ -375,15 +379,37 @@ function ruleDate(r, ym) {
   return ymd(d);
 }
 // 날짜를 고쳐 적으면 다른 달로 넘어갈 수 있어, 어느 달 몫인지(for)를 같이 남긴다
-function ruleDone(r, ym) { const k = ymKey(ym); return db.money.some(x => x.rule === r.id && (x.for ? x.for === k : inMonth(x, ym))); }
+function rulePaid(r, ym) { const k = ymKey(ym); return db.money.find(x => x.rule === r.id && (x.for ? x.for === k : inMonth(x, ym))); }
+// 이번 달은 안 나가는 줄(모아 둔 돈으로 냈거나 청구가 없는 달)은 건너뛴 달을 rule.skip에 남긴다
+function ruleSkip(r, ym) { return Array.isArray(r.skip) && r.skip.includes(ymKey(ym)); }
+function ruleDone(r, ym) { return !!rulePaid(r, ym) || ruleSkip(r, ym); }
+// 정해진 금액이 없는 통장(월급)의 한 달: 들어온 돈, 나간 돈, 남은 돈, 아직 나갈 정해진 것
+function potMonth(p, ym) {
+  const now = new Date(), nowYm = [now.getFullYear(), now.getMonth()];
+  const ahead = ymKey(ym) >= ymKey(nowYm), isNow = ymKey(ym) === ymKey(nowYm);
+  const gap = s => Math.round((parse(s) - parse(today())) / 864e5);
+  const cur = db.money.filter(x => x.pot === p.id && inMonth(x, ym));
+  const pin = sum(cur.filter(x => x.type === 'in')), pout = sum(cur.filter(x => x.type !== 'in'));
+  const first = db.pot.find(x => !Number(x.limit));
+  const mine = r => r.pot ? r.pot === p.id : first && first.id === p.id;
+  const ru = db.rule.find(r => r.type === 'in' && mine(r));
+  // 월급날이 지났는데 안 적혀 있으면 손으로 적었을 수 있으니 미리 넣지 않는다
+  const due = ru && ahead && !ruleDone(ru, ym) && gap(ruleDate(ru, ym)) >= 0 ? Number(ru.amt) || 0 : 0;
+  const wait = ahead ? db.rule.filter(r => r.type !== 'in' && mine(r) && !ruleDone(r, ym)) : [];
+  const up = sum(wait), unk = wait.filter(r => !Number(r.amt)).length;
+  const have = pin + due, left = have - pout;
+  const days = new Date(nowYm[0], nowYm[1] + 1, 0).getDate() - now.getDate() + 1;
+  return { ru, pin, pout, due, have, left, up, unk, free: left - up, days, isNow, gap };
+}
 function payRule(r, ym, ev) {
   if (ruleDone(r, ym)) return;
   const type = r.type === 'in' ? 'in' : 'out';
   sheet(`<h2>${esc(r.name)} 적기</h2>
     ${field('금액', 'amt', r.amt || '', 'inputmode="numeric" required')}
     ${field(type === 'in' ? '들어온 날' : '나간 날', 'date', ruleDate(r, ym), 'type="date" required')}
-    <div class="acts"><button class="main mag">적기</button><button type="button" data-act="close">닫기</button></div>`, ev, {
+    <div class="acts"><button class="main mag">적기</button><button type="button" data-act="skip">이번 달은 없음</button></div>`, ev, {
     msg: '',
+    skip: () => { undoable(`${r.name}, ${ym[1] + 1}월은 건너뛰었어요`, () => { put('rule', { ...r, skip: [...(Array.isArray(r.skip) ? r.skip : []), ymKey(ym)].slice(-24) }); }); },
     save: v => {
       const amt = num(v.amt), date = okDate(v.date) || ruleDate(r, ym);
       if (!amt) { toast('금액을 적어 주세요'); return false; }
@@ -535,51 +561,55 @@ function rMoney() {
   const pct = (a, b) => b > 0 ? Math.max(0, Math.min(100, Math.round(a / b * 100))) : 0;
 
   const now = new Date(), nowYm = [now.getFullYear(), now.getMonth()], isNow = ymKey(st.mm) === ymKey(nowYm);
-  const gap = s => Math.round((parse(s) - parse(today())) / 864e5);
   let h = (db.pot.length ? '<div class="card">' : '') + db.pot.map(p => {
     const lim = Number(p.limit) || 0;
     if (lim) {
       const all = db.money.filter(x => x.pot === p.id);
       const used = sum(all.filter(x => x.type !== 'in')) - sum(all.filter(x => x.type === 'in'));
       const left = lim - used;
-      return `<button type="button" class="potrow" data-pot="${esc(p.id)}"><span class="row"><b>${esc(p.name)}</b></span><strong class="${left < 0 ? 'red' : ''}">${left < 0 ? won(-left) + ' 넘음' : won(left) + ' 남음'}</strong><span class="bar ${pct(used, lim) >= 80 ? 'hot' : ''}"><i data-w="${pct(used, lim)}"></i></span><small class="soft">${won(lim)} 중 ${won(used)} 씀</small></button>`;
+      return `<button type="button" class="potrow" data-pot="${esc(p.id)}"><span class="row"><b>${esc(p.name)}</b></span><strong class="${left < 0 ? 'red' : ''}">${left < 0 ? won(-left) + ' 넘음' : won(left) + ' 남음'}</strong><span class="bar ink ${pct(used, lim) >= 80 ? 'hot' : ''}"><i data-w="${pct(used, lim)}"></i></span><small class="soft">${won(lim)} 중 ${won(used)} 씀</small></button>`;
     }
-    // 정해진 금액이 없는 통장(월급): 이번 달 들어온 돈에서 쓴 돈을 뺀 남은 돈을 크게, 그 옆에 다음 들어오는 날까지 며칠인지
+    // 정해진 금액이 없는 통장(월급): 통장에 남은 돈을 크게, 그 아래 아직 나갈 정해진 것과 그것까지 내고 남는 돈
     // 카드가 1일~말일 기준이라 달력 한 달로 본다. 아직 안 들어온 월급도 이번 달 몫으로 미리 넣어 셈한다
-    const pin = sum(inc.filter(x => x.pot === p.id)), pout = sum(out.filter(x => x.pot === p.id));
-    const ru = db.rule.find(r => r.type === 'in' && r.pot === p.id) || db.rule.find(r => r.type === 'in' && !r.pot);
-    const ahead = ymKey(st.mm) >= ymKey(nowYm);
-    // 월급날이 지났는데 안 적혀 있으면 손으로 적었을 수 있으니 미리 넣지 않는다
-    const due = ru && ahead && !ruleDone(ru, st.mm) && gap(ruleDate(ru, st.mm)) >= 0 ? Number(ru.amt) || 0 : 0;
-    const have = pin + due, left = have - pout;
-    let hint = '', per = '';
-    if (isNow) {
-      if (ru && !ruleDone(ru, nowYm)) {
-        const g = gap(ruleDate(ru, nowYm));
-        hint = g > 0 ? `${esc(ru.name)}까지 ${g}일` : g === 0 ? `오늘 ${esc(ru.name)} 들어오는 날` : pin ? '' : `${esc(ru.name)} 아직 안 적었어요`;
-      }
-      const days = new Date(nowYm[0], nowYm[1] + 1, 0).getDate() - now.getDate() + 1;
-      if (have && left > 0) per = `말일까지 하루 ${won(Math.floor(left / days / 1000) * 1000)}꼴`;
+    const m = potMonth(p, st.mm), { ru, pin, pout, due, have, left, up, unk, free } = m;
+    let hint = '';
+    if (m.isNow && ru && !ruleDone(ru, nowYm)) {
+      const g = m.gap(ruleDate(ru, nowYm));
+      hint = g > 0 ? `${esc(ru.name)}까지 ${g}일` : g === 0 ? `오늘 ${esc(ru.name)} 들어오는 날` : pin ? '' : `${esc(ru.name)} 아직 안 적었어요`;
     }
     const big = have ? (left < 0 ? won(-left) + ' 모자람' : won(left) + ' 남음') : won(pout) + ' 씀';
     const io = [pin ? `<span class="plus">+${won(pin)} 들어옴</span>` : '', due ? `<span class="plus">+${won(due)} 들어올 돈</span>` : ''].filter(Boolean).join('') || '';
-    return `<button type="button" class="potrow" data-pot="${esc(p.id)}"><span class="row"><b>${esc(p.name)}</b><small class="soft">${hint}</small></span><strong class="${have && left < 0 ? 'red' : ''}">${big}</strong>${have ? `<span class="bar ${pct(pout, have) >= 80 ? 'hot' : ''}"><i data-w="${pct(pout, have)}"></i></span><span class="io">${io}<span>${won(pout)} 씀</span></span>` : ''}${per ? `<small class="soft">${per}</small>` : ''}</button>`;
+    const daily = v => m.isNow && v > 0 ? ` · 하루 ${won(Math.floor(v / m.days / 1000) * 1000)}꼴` : '';
+    let after = '';
+    if (have && (up || unk)) {
+      const what = [up ? `아직 나갈 것 ${won(up)}` : '', unk ? `금액 모르는 것 ${unk}개` : ''].filter(Boolean).join(' · ');
+      after = `<small class="soft">${what}</small>` + (up ? (free < 0 ? `<small class="red">다 내면 ${won(-free)} 모자라요</small>` : `<small>다 내고 남는 돈 <b>${won(free)}</b>${daily(free)}</small>`) : '');
+    } else if (have && left > 0 && m.isNow) after = `<small class="soft">말일까지${daily(left).replace(' ·', '')}</small>`;
+    return `<button type="button" class="potrow" data-pot="${esc(p.id)}"><span class="row"><b>${esc(p.name)}</b><small class="soft">${hint}</small></span><strong class="${have && left < 0 ? 'red' : ''}">${big}</strong>${have ? `<span class="bar ink ${free < 0 ? 'hot' : ''}"><i data-w="${pct(pout, have)}"></i></span><span class="io">${io}<span>${won(pout)} 씀</span></span>` : ''}${after}</button>`;
   }).join('') + (db.pot.length ? '</div>' : '');
 
   if (db.rule.length) {
-    // 묶음(들어오는 돈, 카드값, 고정비, 구독, 저축·용돈)으로 나누고 줄에는 날짜, 이름, 금액만 둔다
-    const t = today(), rows = db.rule.map(r => ({ r, d: ruleDate(r, st.mm), paid: db.money.find(x => x.rule === r.id && (x.for ? x.for === ymKey(st.mm) : inMonth(x, st.mm))) }));
-    const one = ({ r, d, paid }) => {
+    // 날짜가 된 것만 "적을 것"으로 먼저 보이고, 전체(묶음별)는 접어 둔다. 열네 줄이 늘 펼쳐져 있으면 분석과 내역이 멀어진다
+    const t = today(), rows = db.rule.map(r => ({ r, d: ruleDate(r, st.mm), paid: rulePaid(r, st.mm), skip: ruleSkip(r, st.mm) }));
+    const byDate = (x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : 0, ymAttr = `data-ym="${st.mm[0]}-${st.mm[1]}"`;
+    const one = ({ r, d, paid, skip }, flat) => {
       const sub = [r.who === '같이' ? '' : r.who, r.memo].filter(Boolean).map(esc).join(' · ');
       const amt = paid ? paid.amt : Number(r.amt) || 0, sign = r.type === 'in' ? '+' : '';
       const right = paid
         ? `<span class="ramt ${sign ? 'plus' : ''}">${sign}${won(amt)}</span><span class="rok" aria-label="적음">${IC_OK}</span>`
-        : `${amt ? `<span class="ramt soft">${sign}${won(amt)}</span>` : ''}<button type="button" class="link" data-pay="${esc(r.id)}" data-ym="${st.mm[0]}-${st.mm[1]}">적기</button>`;
-      return `<li class="rr ${paid ? 'paid' : ''}"><span class="rd ${!paid && d <= t ? 'red' : ''}">${parse(d).getDate()}일</span><button type="button" class="txt" data-rule="${esc(r.id)}"><b>${esc(r.name)}</b><small class="soft">${sub}</small></button>${right}</li>`;
+        : skip ? `<button type="button" class="link off" data-unskip="${esc(r.id)}" ${ymAttr}>이번 달 없음</button>`
+        : `${amt ? `<span class="ramt soft">${sign}${won(amt)}</span>` : ''}<button type="button" class="link" data-pay="${esc(r.id)}" ${ymAttr}>적기</button>`;
+      return `<li class="rr ${paid || skip ? 'paid' : ''}"><span class="rd ${!flat && !paid && !skip && d <= t ? 'red' : ''}">${parse(d).getDate()}일</span><button type="button" class="txt" data-rule="${esc(r.id)}"><b>${esc(r.name)}</b><small class="soft">${sub}</small></button>${right}</li>`;
     };
-    h += `<h2 class="rh">매달 정해진 것<small class="soft">${rows.length}개 중 ${rows.filter(x => x.paid).length}개 적음</small></h2><ul class="rules">` + RULE_GRPS.map(g => {
-      const a = rows.filter(x => ruleGrp(x.r) === g).sort((x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : 0);
-      return a.length ? `<li class="head">${g}</li>` + a.map(one).join('') : '';
+    const todo = rows.filter(x => !x.paid && !x.skip && x.d <= t).sort(byDate);
+    const next = rows.filter(x => !x.paid && !x.skip && x.d > t).sort(byDate)[0];
+    if (todo.length) h += `<h2 class="rh">적을 것<small class="soft">${todo.length}개</small></h2><ul class="rules">${todo.map(x => one(x, true)).join('')}</ul>`;
+    const done = rows.filter(x => x.paid || x.skip).length;
+    const note = [`${rows.length}개 중 ${done}개 끝`, next ? `다음은 ${parse(next.d).getDate()}일 ${esc(next.r.name)}` : ''].filter(Boolean).join(' · ');
+    h += `<button type="button" class="fold ${st.allRules ? 'on' : ''}" id="ruleAll" aria-expanded="${!!st.allRules}"><span><b>매달 정해진 것</b><small class="soft">${note}</small></span>${IC.go}</button>`;
+    if (st.allRules) h += '<ul class="rules">' + RULE_GRPS.map(g => {
+      const a = rows.filter(x => ruleGrp(x.r) === g).sort(byDate);
+      return a.length ? `<li class="head">${g}</li>` + a.map(x => one(x)).join('') : '';
     }).join('') + '</ul>';
   }
 
@@ -590,9 +620,10 @@ function rMoney() {
       h += `<p>지난달보다 <b>${won(Math.abs(d))}</b> ${d > 0 ? '더' : '덜'} 썼어요</p>`;
     }
     const by = {};
-    for (const x of out) by[x.cat || '기타'] = (by[x.cat || '기타'] || 0) + (Number(x.amt) || 0);
+    const grpOf = x => { const r = x.rule && db.rule.find(y => y.id === x.rule); return r ? ruleGrp(r) : x.cat || '기타'; };
+    for (const x of out) { const k = grpOf(x); by[k] = (by[k] || 0) + (Number(x.amt) || 0); }
     const cats = Object.entries(by).sort((a, b) => b[1] - a[1]);
-    h += '<h2>어디에 썼나</h2>' + cats.map(([c, v]) =>
+    h += '<h2>어디로 나갔나</h2>' + cats.map(([c, v]) =>
       `<div class="cat"><span class="row"><span class="cn">${catPic(c)}${esc(c)}</span><span>${won(v)}</span></span><span class="bar ink"><i data-w="${pct(v, cats[0][1])}"></i></span></div>`).join('');
     const who = {};
     for (const x of out) if (x.who) who[x.who] = (who[x.who] || 0) + (Number(x.amt) || 0);
@@ -869,6 +900,7 @@ function rHome() {
   // 머리줄(그림, 제목, 화살표)을 누르면 그 화면으로 간다. after는 버튼 밖에 두는 내용(체크할 수 있는 줄)
   const block = (tab, head, body, after = '') => `<div class="card"><button type="button" class="blk" data-tab="${tab}"><span class="h">${IC[tab === 'cal' ? 'cal' : tab]}<span>${esc(head)}</span>${IC.go}</span>${body}</button>${after}</div>`;
   const out = [];
+  let money = '';
 
   const car = db.car[0];
   if (car && car.place) out.push(`<div class="card"><button type="button" class="blk" data-car><span class="h">${IC.car}<span>주차</span>${IC.go}</span>${line([car.place, car.spot].filter(Boolean).join(' '), [car.who, carWhen(car.at)].filter(Boolean).join(' · '))}</button></div>`);
@@ -882,6 +914,22 @@ function rHome() {
   const td = db.todo.filter(x => !x.done && okDate(x.due) && x.due <= t).sort(todoSort);
   if (td.length) out.push(block('todo', `오늘 할 일 ${td.length}개`, '', '<ul data-kind="todo">' + td.slice(0, 5).map(todoRow).join('') + '</ul>'));
 
+  const nowYm = [now.getFullYear(), now.getMonth()];
+  const due = db.rule.filter(r => ruleDate(r, nowYm) <= t && !ruleDone(r, nowYm));
+  if (db.money.length || db.pot.length || due.length) {
+    const spent = sum(db.money.filter(x => x.type !== 'in' && inMonth(x, nowYm)));
+    const pots = db.pot.map(p => {
+      const lim = Number(p.limit);
+      if (!lim) { const m = potMonth(p, nowYm); return m.have ? line(p.name, m.left < 0 ? won(-m.left) + ' 모자람' : won(m.left) + ' 남음', m.left < 0) : ''; }
+      const all = db.money.filter(x => x.pot === p.id);
+      const used = sum(all.filter(x => x.type !== 'in')) - sum(all.filter(x => x.type === 'in'));
+      return line(p.name, won(lim - used) + ' 남음');
+    }).join('');
+    const todoMoney = due.length ? `<span class="more soft">${due.slice(0, 3).map(r => esc(r.name)).join(', ')}${due.length > 3 ? ' 등' : ''}</span>` : '';
+    money = block('money', due.length ? `가계부 적을 것 ${due.length}개` : `이번 달 ${won(spent)} 씀`, pots + todoMoney);
+  }
+  if (money) out.push(money);
+
   const u = urgent().sort((a, b) => a.exp < b.exp ? -1 : 1);
   if (u.length) out.push(block('stock', `빨리 먹을 것 ${u.length}개`,
     u.slice(0, 4).map(x => line(x.name, expText(x.exp)[0], true)).join('') + (u.length > 4 ? `<span class="more soft">그 밖에 ${u.length - 4}개</span>` : '')));
@@ -893,18 +941,6 @@ function rHome() {
   const low = db.supply.filter(x => x.st === 'low' || x.st === 'none');
   if (low.length) out.push(block('supply', `떨어져 가는 것 ${low.length}개`, low.slice(0, 4).map(x => line(x.name, ST[x.st], true)).join('')));
 
-  const nowYm = [now.getFullYear(), now.getMonth()];
-  const due = db.rule.filter(r => ruleDate(r, nowYm) <= t && !ruleDone(r, nowYm));
-  if (db.money.length || db.pot.length || due.length) {
-    const spent = sum(db.money.filter(x => x.type !== 'in' && inMonth(x, nowYm)));
-    const pots = db.pot.filter(p => Number(p.limit) > 0).map(p => {
-      const all = db.money.filter(x => x.pot === p.id), lim = Number(p.limit);
-      const used = sum(all.filter(x => x.type !== 'in')) - sum(all.filter(x => x.type === 'in'));
-      return line(p.name, won(lim - used) + ' 남음') + `<span class="bar"><i data-w="${Math.max(0, Math.min(100, Math.round(used / lim * 100)))}"></i></span>`;
-    }).join('');
-    const todoMoney = due.length ? `<span class="more red">적을 것 ${due.slice(0, 3).map(r => esc(r.name)).join(', ')}</span>` : '';
-    out.push(block('money', `이번 달 지출 ${won(spent)}`, pots + todoMoney));
-  }
   return out.join('') || '<div class="card"><p class="none">오늘은 챙길 게 없어요</p></div>';
 }
 
@@ -1620,6 +1656,13 @@ function wire() {
       const r = db.rule.find(x => x.id === b.dataset.pay), ym = b.dataset.ym.split('-').map(Number);
       return r && payRule(r, ym, e);
     }
+    if ((b = q('[data-unskip]'))) {
+      const r = db.rule.find(x => x.id === b.dataset.unskip), k = ymKey(b.dataset.ym.split('-').map(Number));
+      if (!r) return;
+      put('rule', { ...r, skip: (r.skip || []).filter(x => x !== k) });
+      return toast(`${r.name}, 다시 적을 것으로 돌렸어요`);
+    }
+    if (q('#ruleAll')) { st.allRules = !st.allRules; haptic(); return render(); }
     if ((b = q('[data-rule]'))) { const r = db.rule.find(x => x.id === b.dataset.rule); return r && ruleSheet(r, e); }
     if (q('#pushBtn')) return togglePush();
     if ((b = q('[data-fill]'))) {
