@@ -346,6 +346,8 @@ function render() {
   for (const k in lists) $('#l-' + k).innerHTML = loaded ? lists[k]() : SK;
   rCal();
   $('#home').innerHTML = rHome();
+  const th = document.documentElement.dataset.theme || 'tomato';
+  $$('[data-pick]').forEach(b => b.classList.toggle('on', b.dataset.pick === th));
   $('#tidy').hidden = !db.shop.some(x => x.done);
   $('#title').textContent = title();
   if (loaded && !arrived) {
@@ -626,6 +628,14 @@ function wire() {
     if ((b = q('[data-pot]'))) { const p = db.pot.find(x => x.id === b.dataset.pot); return p && potSheet(p, e); }
     if (q('#newPot')) return potSheet(null, e);
     if (q('#me')) return meSheet(e);
+    if ((b = q('[data-pick]'))) {
+      const t = b.dataset.pick;
+      if (t === 'tomato') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+      try { if (t === 'tomato') localStorage.removeItem('fridge.theme'); else localStorage.setItem('fridge.theme', t); } catch {}
+      const m = $('meta[name="theme-color"]');
+      if (m) m.content = t === 'gim' ? '#181716' : '#ffffff';
+      return render();
+    }
     if (q('#newRecipe')) return recipeForm(null, e);
     if (q('#tidy')) return tidy();
     if (q('#out')) return signOut();

@@ -10,6 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="냉장고">
 <title>우리집 냉장고</title>
+<script src="theme.js"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="icon" href="icon-192.png" sizes="192x192">
@@ -44,6 +45,14 @@
 
   <section data-view="home">
     <div id="home"></div>
+    <div class="seg" id="themes">
+      <button type="button" data-pick="tomato">토마토</button>
+      <button type="button" data-pick="spinach">시금치</button>
+      <button type="button" data-pick="mackerel">고등어</button>
+      <button type="button" data-pick="eggplant">가지</button>
+      <button type="button" data-pick="pumpkin">단호박</button>
+      <button type="button" data-pick="gim">김</button>
+    </div>
   </section>
 
   <section data-view="stock" hidden>

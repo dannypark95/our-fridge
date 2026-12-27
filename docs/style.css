@@ -5,6 +5,13 @@
   --field: #f2eee8;
   --soft: .58;
 }
+/* 테마. --red는 강조색 자리다. 색 네 가지(강조, 바탕, 글자, 입력칸) 구성은 어느 테마든 같다 */
+[data-theme="spinach"] { --red: #2e7b4e; --ink: #18201b; --field: #ebf1ea; --warn: #e2432c; }
+[data-theme="mackerel"] { --red: #2a61c2; --ink: #171c24; --field: #eaeff6; --warn: #e2432c; }
+[data-theme="eggplant"] { --red: #6d3fa3; --ink: #1f1a24; --field: #f0ecf5; --warn: #e2432c; }
+[data-theme="pumpkin"] { --red: #c96a08; --ink: #221b12; --field: #f6eedf; }
+[data-theme="gim"] { --red: #ff6b4f; --ink: #f3efe9; --white: #181716; --field: #2b2927; color-scheme: dark; }
+html { background: var(--white); }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
@@ -30,7 +37,8 @@ textarea { display: block; resize: vertical; min-height: 120px; }
 input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 ::placeholder { color: var(--ink); opacity: var(--soft); }
 .soft { opacity: var(--soft); }
-.red { color: var(--red); }
+/* 급한 것(유통기한, 떨어진 것, 챙길 개수)은 테마와 상관없이 빨강 계열로 남긴다 */
+.red { color: var(--warn, var(--red)); }
 
 .main {
   position: relative; overflow: hidden; flex: none;
@@ -104,7 +112,7 @@ ul.arrive li:nth-child(n+5) { animation-delay: .16s; }
   border: solid var(--white); border-width: 0 3px 3px 0; transform: rotate(45deg);
 }
 .state { flex: none; font-weight: 600; padding: 8px 2px 8px 12px; }
-.state.low, .state.out { color: var(--red); }
+.state.low, .state.out { color: var(--warn, var(--red)); }
 .squash { animation: squash .38s ease-out; }
 @keyframes squash {
   0% { transform: scale(1); }
@@ -161,7 +169,7 @@ nav button { position: relative; display: flex; flex-direction: column; align-it
 nav button.on { color: var(--red); }
 nav svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 nav svg .dot { fill: currentColor; stroke: none; }
-nav em { position: absolute; top: 5px; left: calc(50% + 13px); font-style: normal; font-size: 14px; color: var(--red); }
+nav em { position: absolute; top: 5px; left: calc(50% + 13px); font-style: normal; font-size: 14px; color: var(--warn, var(--red)); }
 .glide { position: absolute; top: 0; left: 0; width: 20%; height: 3px; background: var(--red); transition: transform .38s cubic-bezier(.3, 1.35, .5, 1); }
 
 /* 탭 안에서 고르기 */
@@ -175,6 +183,7 @@ nav em { position: absolute; top: 5px; left: calc(50% + 13px); font-style: norma
 .blk .row { padding: 3px 0; font-size: 17px; }
 .blk .more { display: block; padding: 3px 0; font-size: 17px; }
 #home .sk { list-style: none; }
+#themes { margin-top: 40px; }
 
 /* 창 */
 #dim { position: fixed; inset: 0; z-index: 10; background: rgb(29 27 25 / .58); display: flex; align-items: flex-end; justify-content: center; }
