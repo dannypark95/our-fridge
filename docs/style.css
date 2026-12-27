@@ -249,6 +249,16 @@ nav em { position: absolute; top: 2px; left: calc(50% + 12px); font-style: norma
 #today ul { margin: 0 0 4px; }
 .head button { font: inherit; }
 
+/* 맨 위에서 아래로 당겨 새로 고치기 */
+#ptr {
+  position: fixed; top: calc(env(safe-area-inset-top) + 4px); left: 50%; width: 38px; height: 38px; margin-left: -19px; z-index: 6;
+  display: grid; place-items: center; border-radius: 50%; background: var(--white); color: var(--red);
+  box-shadow: 0 3px 12px rgb(0 0 0 / .16); opacity: 0; transform: translateY(-50px); pointer-events: none;
+}
+#ptr.back { transition: transform .25s, opacity .25s; }
+#ptr.spin svg { animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
 /* 옆으로 밀어 넘기기 */
 .sl { animation: sl .22s ease-out; }
 .sr { animation: sr .22s ease-out; }

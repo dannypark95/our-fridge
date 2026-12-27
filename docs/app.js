@@ -1258,6 +1258,34 @@ function wire() {
     if (e.target.matches('input, textarea')) setTimeout(() => e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350);
   });
 
+  // 맨 위에서 아래로 당기면 새로 고친다. 홈 화면 앱에는 새로 고침 버튼이 없어서 넣었다.
+  // 화면을 통째로 다시 불러와 새 내용과 새 버전을 함께 받고, 보던 화면으로 돌아온다
+  let py = null, pd = 0;
+  const ptr = $('#ptr');
+  app.addEventListener('touchstart', e => {
+    py = window.scrollY <= 0 && !cur && e.touches.length === 1 && !e.target.closest('nav') ? e.touches[0].clientY : null;
+    pd = 0;
+    ptr.classList.remove('back');
+  }, { passive: true });
+  app.addEventListener('touchmove', e => {
+    if (py === null) return;
+    pd = window.scrollY > 0 ? 0 : Math.max(0, (e.touches[0].clientY - py) / 2.2);
+    const y = Math.min(pd, 84);
+    ptr.style.opacity = y > 10 ? 1 : 0;
+    ptr.style.transform = 'translateY(' + (y - 50) + 'px) rotate(' + y * 4 + 'deg)';
+  }, { passive: true });
+  app.addEventListener('touchend', () => {
+    if (py === null) return;
+    py = null;
+    ptr.classList.add('back');
+    if (pd >= 64) {
+      ptr.classList.add('spin');
+      ptr.style.transform = 'translateY(26px)';
+      location.hash = st.tab;
+      setTimeout(() => location.reload(), 300);
+    } else { ptr.style.opacity = 0; ptr.style.transform = ''; }
+  }, { passive: true });
+
   $('#q').addEventListener('input', e => { st.q = e.target.value.trim(); render(); });
 
   document.addEventListener('submit', e => {
