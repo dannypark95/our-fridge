@@ -1404,7 +1404,7 @@ function wire() {
     if (!rw.on) {
       if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.5) { if (Math.abs(dy) > 14) rw = null; return; }
       rw.on = true;
-      if (!rw.li.querySelector('.swipe')) rw.li.insertAdjacentHTML('beforeend', '<span class="swipe"><button type="button" data-sw="edit">수정</button><button type="button" data-sw="del">지우기</button></span>');
+      if (!rw.li.querySelector('.swipe')) rw.li.insertAdjacentHTML('beforeend', '<span class="swipe"><button type="button" data-sw="edit" aria-label="수정"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4.5 19.5l1-4.2L16.2 4.6a1.8 1.8 0 0 1 2.5 0l.7.7a1.8 1.8 0 0 1 0 2.5L8.7 18.5z"/><path d="M14 6.8l3.2 3.2"/></svg></button><button type="button" data-sw="del" aria-label="지우기"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4.5 7h15M9.5 7V5.2a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1V7M6.5 7l.9 11.6a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4L17.5 7M10 11v5M14 11v5"/></svg></button></span>');
       rw.li.classList.add('sw');
       rw.li.classList.remove('anim');
     }
