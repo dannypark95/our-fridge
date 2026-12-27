@@ -54,11 +54,6 @@
 
   <section data-view="stock" hidden>
     <div class="sub"><button type="button" data-tab="shop">살 것</button><button type="button" data-tab="stock">냉장고</button><button type="button" data-tab="supply">생필품</button><button type="button" data-tab="recipes">레시피</button></div>
-    <form class="add" data-add="stock">
-      <input name="text" placeholder="우유 2개" autocomplete="off" enterkeyhint="done" required>
-      <button class="main mag">넣기</button>
-    </form>
-    <div class="sug" data-sug="stock"></div>
     <div class="seg">
       <button type="button" data-seg="place" data-v="전체">전체</button>
       <button type="button" data-seg="place" data-v="냉장">냉장</button>
@@ -70,26 +65,12 @@
 
   <section data-view="shop" hidden>
     <div class="sub"><button type="button" data-tab="shop">살 것</button><button type="button" data-tab="stock">냉장고</button><button type="button" data-tab="supply">생필품</button><button type="button" data-tab="recipes">레시피</button></div>
-    <form class="add" data-add="shop">
-      <input name="text" placeholder="살 것" autocomplete="off" enterkeyhint="done" required>
-      <button class="main mag">담기</button>
-    </form>
-    <div class="sug" data-sug="shop"></div>
-    <div class="seg">
-      <button type="button" data-seg="shopKind" data-v="food">식품</button>
-      <button type="button" data-seg="shopKind" data-v="supply">생필품</button>
-    </div>
     <ul id="l-shop" data-kind="shop"></ul>
     <button type="button" class="main mag wide" id="tidy" hidden>산 것 정리하기</button>
   </section>
 
   <section data-view="supply" hidden>
     <div class="sub"><button type="button" data-tab="shop">살 것</button><button type="button" data-tab="stock">냉장고</button><button type="button" data-tab="supply">생필품</button><button type="button" data-tab="recipes">레시피</button></div>
-    <form class="add" data-add="supply">
-      <input name="text" placeholder="휴지, 세제 같은 것" autocomplete="off" enterkeyhint="done" required>
-      <button class="main mag">추가</button>
-    </form>
-    <div class="sug" data-sug="supply"></div>
     <ul id="l-supply" data-kind="supply"></ul>
   </section>
 
@@ -98,7 +79,6 @@
     <div class="seg">
       <button type="button" data-seg="fav" data-v="all">전체</button>
       <button type="button" data-seg="fav" data-v="fav">좋아하는 것</button>
-      <button type="button" class="right" id="newRecipe">새로 쓰기</button>
     </div>
     <ul id="l-recipes" data-kind="recipes"></ul>
   </section>
@@ -107,7 +87,6 @@
     <div class="sub"><button type="button" data-tab="cal">달력</button><button type="button" data-tab="todo">할 일</button></div>
     <div class="grid" id="grid"></div>
     <h2 id="dayTitle"></h2>
-    <button type="button" class="addbtn" id="newCal"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" class="ic"><path d="M12 5v14M5 12h14"/></svg><span>일정 추가</span></button>
     <ul id="l-cal" data-kind="cal"></ul>
     <ul id="l-caltodo" data-kind="todo"></ul>
     <h2 id="nextTitle">다가오는 일정</h2>
@@ -116,16 +95,10 @@
 
   <section data-view="todo" hidden>
     <div class="sub"><button type="button" data-tab="cal">달력</button><button type="button" data-tab="todo">할 일</button></div>
-    <button type="button" class="addbtn" id="newTodo"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" class="ic"><path d="M12 5v14M5 12h14"/></svg><span>할 일 추가</span></button>
     <ul id="l-todo" data-kind="todo"></ul>
   </section>
 
   <section data-view="money" hidden>
-    <form class="add" data-add="money">
-      <input name="text" placeholder="점심 12000, 수입은 +300만" autocomplete="off" enterkeyhint="done" required>
-      <button class="main mag">적기</button>
-    </form>
-    <div class="seg" id="potSeg"></div>
     <div id="dash"></div>
     <ul id="l-money" data-kind="money"></ul>
     <div class="seg">
@@ -163,6 +136,8 @@
       <button type="button" class="link flat" id="out">로그아웃</button>
     </div>
   </section>
+
+  <button type="button" id="fab" class="mag"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span id="fabText"></span></button>
 
   <nav>
     <i class="glide" id="glide"></i>

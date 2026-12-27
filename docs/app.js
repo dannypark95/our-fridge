@@ -492,16 +492,25 @@ function rMoney() {
 }
 
 function moneySheet(it, ev) {
-  sheet(`<h2>${esc(it.memo || it.cat || '수입')}</h2>
-    <div class="two">${field('내용', 'memo', it.memo)}${field('금액', 'amt', it.amt, 'inputmode="numeric" required')}</div>
-    ${field('날짜', 'date', okDate(it.date), 'type="date" required')}
+  const isNew = !it;
+  it = it || { id: crypto.randomUUID(), type: 'out', amt: '', memo: '', cat: '', date: today(), pot: st.pot, who: me(), at: Date.now() };
+  sheet(`<h2>${isNew ? '가계부 적기' : esc(it.memo || it.cat || '수입')}</h2>
+    <div class="two">${field('내용', 'memo', it.memo, 'placeholder="점심, 이마트"')}${field('금액', 'amt', it.amt, 'inputmode="numeric" required placeholder="12000"')}</div>
     ${pick('type', [['out', '지출'], ['in', '수입']], it.type === 'in' ? 'in' : 'out')}
-    ${pick('cat', CATS.map(c => [c, c]), it.cat || '기타')}
+    ${pick('cat', [...(isNew ? [['', '분류 알아서']] : []), ...CATS.map(c => [c, c])], isNew ? '' : it.cat || '기타')}
     ${db.pot.length ? pick('pot', db.pot.map(p => [p.id, p.name]), it.pot) : ''}
-    ${ACTS()}`, ev, {
-    save: v => { const amt = num(v.amt); if (amt) put('money', { ...it, ...v, amt }); else toast('금액을 적어 주세요'); },
-    del: () => del('money', it.id)
+    ${field('날짜', 'date', okDate(it.date), 'type="date" required')}
+    ${isNew ? '<div class="acts"><button class="main mag">적기</button><button type="button" data-act="close">닫기</button></div>' : ACTS()}`, ev, {
+    save: v => {
+      const amt = (parseMoney(String(v.amt || '')) || {}).amt || 0;
+      if (!amt) { toast('금액을 적어 주세요'); return false; }
+      if (v.pot) st.pot = v.pot;
+      put('money', { ...it, ...v, amt, cat: v.type === 'in' ? '' : v.cat || guessCat(v.memo || '') });
+    },
+    del: () => del('money', it.id),
+    close: () => {}
   });
+  if (isNew) $('#sheet input[name=memo]').focus();
 }
 
 function potSheet(p, ev) {
@@ -538,7 +547,6 @@ function meSheet(ev) {
 const SK = '<li class="sk"></li>'.repeat(4);
 function render() {
   if (!db.pot.some(p => p.id === st.pot)) st.pot = db.pot[0] ? db.pot[0].id : '';
-  $('#potSeg').innerHTML = db.pot.length > 1 ? db.pot.map(p => `<button type="button" data-seg="pot" data-v="${esc(p.id)}">${esc(p.name)}</button>`).join('') : '';
   $('#me').innerHTML = (faceOf(me(), 56) || '') + `<span>${me() ? esc(me()) : '이름과 그림 정하기'}</span>`;
   $('#fam').innerHTML = db.fam.filter(f => f.name !== me()).map(f => `<span class="mem">${face(f.face, 40)}<span>${esc(f.name)}</span></span>`).join('');
   $$('[data-seg]').forEach(b => b.classList.toggle('on', st[b.dataset.seg] === b.dataset.v));
@@ -567,6 +575,8 @@ function setTab(t) {
   $('#q').value = ''; $('#search').classList.remove('on');
   $('#search').hidden = t === 'home' || t === 'set' || t === 'cal' || t === 'todo' || t === 'money';
   $('#monthNav').hidden = !(t === 'cal' || t === 'money');
+  $('#fab').hidden = t === 'set';
+  $('#fabText').textContent = FAB[t] || '';
   if (t === 'set') refreshPush();
   $$('[data-view]').forEach(s => { s.hidden = s.dataset.view !== t; });
   $$('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
@@ -863,7 +873,7 @@ function shopSheet(it, ev) {
   sheet(`<h2>${esc(it.name)}</h2>
     ${field('이름', 'name', it.name, 'required')}
     ${pick('kind', [['food', '식품'], ['supply', '생필품']], it.kind === 'supply' ? 'supply' : 'food')}
-    <div class="links"><a href="https://search.shopping.naver.com/search/all?query=${encodeURIComponent(it.name)}" target="_blank" rel="noopener noreferrer">네이버 최저가</a><a href="https://www.coupang.com/np/search?q=${encodeURIComponent(it.name)}" target="_blank" rel="noopener noreferrer">쿠팡에서 찾기</a></div>
+    <div class="links"><a href="https://www.coupang.com/np/search?q=${encodeURIComponent(it.name)}" target="_blank" rel="noopener noreferrer">쿠팡에서 찾기</a><a href="https://m.search.naver.com/search.naver?query=${encodeURIComponent(it.name + ' 최저가')}" target="_blank" rel="noopener noreferrer">네이버에서 찾기</a></div>
     ${ACTS()}`, ev, {
     save: v => put('shop', { ...it, ...v }),
     del: () => del('shop', it.id)
@@ -1057,9 +1067,8 @@ function stockFrom(text, place) {
   return { ...s, place: place || (p ? p[1] : '냉장'), exp: p && p[2] ? plus(p[2]) : '', memo: '' };
 }
 // 후보: 전에 넣었던 것이 먼저, 그다음 기본 목록
-function suggest(kind, text) {
+function suggest(kind, text, supply) {
   text = text.trim();
-  const supply = kind === 'supply' || (kind === 'shop' && st.shopKind === 'supply');
   const mine = supply ? db.supply.map(x => x.name) : db.stock.map(x => x.name).concat(db.shop.filter(x => x.kind !== 'supply').map(x => x.name));
   const all = [...new Set(mine.concat(supply ? SUPPLIES : FOODS.map(p => p[0])).map(x => String(x || '').trim()).filter(Boolean))];
   const have = kind === 'supply' ? new Set(db.supply.map(x => x.name)) : kind === 'shop' ? new Set(db.shop.filter(x => !x.done).map(x => x.name)) : new Set();
@@ -1077,6 +1086,71 @@ function renderSug(form) {
     const p = kind === 'stock' ? presetOf(n) : null;
     return `<button type="button" data-fill="${esc(n)}" data-form="${kind}">${esc(n)}${p && p[2] ? `<small>${p[1]} ${p[2]}일</small>` : ''}</button>`;
   }).join('');
+}
+
+/* 추가 버튼(오른쪽 아래)과 담는 창. 살 것·냉장고·생필품은 창을 닫지 않고 여러 개를 이어서 담는다 */
+const FAB = { home: '추가', shop: '살 것', stock: '넣기', supply: '생필품', recipes: '레시피', cal: '일정', todo: '할 일', money: '적기' };
+const QUICK = {
+  shop: ['살 것 담기', '담기', '우유, 대파'],
+  stock: ['냉장고에 넣기', '넣기', '우유 2개'],
+  supply: ['생필품 추가', '추가', '휴지, 세제 같은 것']
+};
+function refreshQ() {
+  const f = $('#sheet'), box = $('#qsug');
+  if (!box || !cur || !cur.kind) return;
+  const kind = cur.kind, supply = kind === 'supply' || (kind === 'shop' && f.elements.kind && f.elements.kind.value === 'supply');
+  box.innerHTML = suggest(kind, f.elements.text.value, supply).map(n => {
+    const p = kind === 'stock' ? presetOf(n) : null;
+    return `<button type="button" data-fill="${esc(n)}">${esc(n)}${p && p[2] ? `<small>${p[1]} ${p[2]}일</small>` : ''}</button>`;
+  }).join('');
+}
+function addQuick(kind, text, v) {
+  const name = String(text || '').trim();
+  if (!name) return;
+  if (kind === 'shop') toast(addShop(name, v.kind === 'supply' ? 'supply' : 'food') ? name + ' 담았어요' : '이미 담겨 있어요');
+  else if (kind === 'stock') { put('stock', { id: crypto.randomUUID(), ...stockFrom(name, v.place || '') }); toast(name + ' 넣었어요'); }
+  else if (db.supply.some(x => x.name === name)) toast('이미 있어요');
+  else { put('supply', { id: crypto.randomUUID(), name, st: 'ok', memo: '' }); toast(name + ' 추가했어요'); }
+  if (v.kind) st.shopKind = v.kind;
+  const inp = $('#sheet input[name=text]');
+  if (inp) { inp.value = ''; refreshQ(); }
+}
+function quickSheet(kind, ev) {
+  const t = QUICK[kind];
+  sheet(`<h2>${t[0]}</h2>
+    <div class="add"><input name="text" placeholder="${t[2]}" autocomplete="off" enterkeyhint="done"><button class="main mag">${t[1]}</button></div>
+    ${kind === 'shop' ? pick('kind', [['food', '식품'], ['supply', '생필품']], st.shopKind) : ''}
+    ${kind === 'stock' ? pick('place', [['', '보관은 알아서'], ['냉장', '냉장'], ['냉동', '냉동'], ['실온', '실온']], '') : ''}
+    <div class="sug" id="qsug"></div>
+    <div class="acts"><button type="button" data-act="close">다 담았어요</button></div>`, ev, {
+    kind,
+    save: v => { addQuick(kind, v.text, v); $('#sheet input[name=text]').focus(); return false; },
+    close: () => {}
+  });
+  refreshQ();
+  $('#sheet input[name=text]').focus();
+}
+function fabGo(ev) {
+  const t = st.tab;
+  if (QUICK[t]) return quickSheet(t, ev);
+  if (t === 'recipes') return recipeForm(null, ev);
+  if (t === 'cal') return calSheet(null, ev);
+  if (t === 'todo') return todoSheet(null, ev);
+  if (t === 'money') return moneySheet(null, ev);
+  // 오늘 화면에서는 무엇을 적을지 먼저 고른다
+  const go = fn => () => { fn(); return false; };
+  sheet(`<h2>무엇을 적을까요</h2>
+    <div class="menu">
+      <button type="button" data-act="shop">${IC.shop}살 것 담기</button>
+      <button type="button" data-act="todo">${IC.todo}할 일 추가</button>
+      <button type="button" data-act="cal">${IC.cal}일정 추가</button>
+      <button type="button" data-act="money">${IC.money}가계부 적기</button>
+      <button type="button" data-act="stock">${IC.stock}냉장고에 넣기</button>
+    </div>
+    <div class="acts"><button type="button" data-act="close">닫기</button></div>`, ev, {
+    shop: go(() => quickSheet('shop', null)), todo: go(() => todoSheet(null, null)), cal: go(() => calSheet(null, null)),
+    money: go(() => moneySheet(null, null)), stock: go(() => quickSheet('stock', null)), close: () => {}
+  });
 }
 
 function splitQty(s) {
@@ -1174,8 +1248,7 @@ function wire() {
       f.text.value = b.dataset.fill;
       return f.requestSubmit();
     }
-    if (q('#newTodo')) return todoSheet(null, e);
-    if (q('#newCal')) return calSheet(null, e);
+    if (q('#fab')) return fabGo(e);
     if (q('#newRule')) return ruleSheet(null, e);
     if (q('#csvBtn')) return $('#csvFile').click();
     if (q('#newPot')) return potSheet(null, e);
@@ -1254,7 +1327,9 @@ function wire() {
     if (f) setTimeout(() => renderSug(f), 300);
   });
 
+  $('#sheet').addEventListener('input', () => { if (cur && cur.kind) refreshQ(); });
   $('#sheet').addEventListener('change', e => {
+    if (cur && cur.kind) refreshQ();
     const tm = e.target.closest('.tm');
     if (!tm) return;
     const h = tm.querySelector('[data-h]'), m = tm.querySelector('[data-m]');
@@ -1298,7 +1373,7 @@ function wire() {
   document.addEventListener('submit', e => {
     e.preventDefault();
     const f = e.target;
-    if (f.id === 'sheet') { if (cur) { cur.save(values()); closeSheet(); } return; }
+    if (f.id === 'sheet') { if (cur && cur.save(values()) !== false) closeSheet(); return; }
     if (f.id === 'loginForm') return login(f);
     const kind = f.dataset.add;
     if (!kind || !f.text.value.trim()) return;
@@ -1314,6 +1389,8 @@ function wire() {
 
   $('#dim').addEventListener('click', e => {
     if (e.target.id === 'dim') return closeSheet();
+    const fl = e.target.closest('[data-fill]');
+    if (fl && cur && cur.kind) { addQuick(cur.kind, fl.dataset.fill, values()); return; }
     const pl = e.target.closest('[data-place]');
     if (pl) { $('#sheet input[name=place]').value = pl.dataset.place; return; }
     const d = e.target.closest('[data-days]');
