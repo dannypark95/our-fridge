@@ -9,16 +9,16 @@ function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-const TABS = ['stock', 'shop', 'supply', 'recipes', 'cal'];
+const TABS = ['stock', 'shop', 'supply', 'recipes', 'cal', 'money'];
 const WD = '일월화수목금토';
-const blank = () => ({ stock: [], shop: [], supply: [], recipes: [], cal: [] });
+const blank = () => ({ stock: [], shop: [], supply: [], recipes: [], cal: [], money: [], pot: [] });
 
 let db = blank();
 let sess = null;
 try { sess = JSON.parse(localStorage.getItem('fridge.s')); } catch {}
 let rev = null, pending = 0, loaded = false, pulse = null, refreshing = null, arrived = false;
 
-const st = { tab: 'stock', place: '전체', shopKind: 'food', fav: 'all', q: '', day: today(), ym: null };
+const st = { tab: 'stock', place: '전체', shopKind: 'food', fav: 'all', q: '', day: today(), ym: null, mm: null, mtype: 'out', pot: '' };
 
 /* 날짜 */
 function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
@@ -212,14 +212,133 @@ function title() {
     case 'shop': return left ? `살 것 ${left}개` : '살 것 없음';
     case 'supply': return low ? `떨어져 가는 것 ${low}개` : '생필품 넉넉해요';
     case 'recipes': return db.recipes.length ? `레시피 ${db.recipes.length}개` : '레시피';
+    case 'money': return `${st.mm[1] + 1}월 지출 ${won(sum(db.money.filter(x => x.type !== 'in' && inMonth(x, st.mm))))}`;
     default: return `${st.ym[0]}년 ${st.ym[1] + 1}월`;
   }
 }
 
+/* 가계부. 금액과 분류만 적는다. 계좌번호, 카드번호는 저장하지 않는다 */
+const CATS = ['식비', '장보기', '생활', '교통', '주거', '의료', '여가', '경조사', '기타'];
+const GUESS = {
+  식비: /점심|저녁|아침|밥|식당|커피|카페|배달|치킨|피자|술|빵|간식|외식|야식/,
+  장보기: /마트|장보|쿠팡|컬리|시장|편의점|이마트|코스트코/,
+  생활: /다이소|세제|휴지|미용|옷|세탁|택배|가구|가전/,
+  교통: /버스|지하철|택시|주유|기름|주차|기차|ktx|톨/i,
+  주거: /월세|관리비|전기|가스|수도|인터넷|통신|휴대폰|보험|대출|이자/,
+  의료: /병원|약국|약|치과|한의원|검진/,
+  여가: /영화|여행|책|게임|운동|헬스|구독|넷플|공연|숙소/,
+  경조사: /축의|부의|조의|선물|용돈|생신|생일|돌잔치/
+};
+function won(n) { return Math.round(Number(n) || 0).toLocaleString('ko-KR') + '원'; }
+function sum(a) { return a.reduce((s, x) => s + (Number(x.amt) || 0), 0); }
+function inMonth(x, ym) { return okDate(x.date) && x.date.slice(0, 7) === ym[0] + '-' + String(ym[1] + 1).padStart(2, '0'); }
+function num(s) { return Math.round(Number(String(s ?? '').replace(/[^\d.]/g, '')) || 0); }
+function me() { try { return localStorage.getItem('fridge.me') || ''; } catch { return ''; } }
+
+function parseMoney(s) {
+  const re = /([+-]?)(\d[\d,]*(?:\.\d+)?)\s*(만|천)?\s*원?/g;
+  let m, last = null;
+  while ((m = re.exec(s))) last = m;
+  if (!last) return null;
+  const amt = Math.round(parseFloat(last[2].replace(/,/g, '')) * (last[3] === '만' ? 10000 : last[3] === '천' ? 1000 : 1));
+  if (!amt) return null;
+  const memo = (s.slice(0, last.index) + ' ' + s.slice(last.index + last[0].length)).replace(/\s+/g, ' ').trim();
+  return { amt, memo, plus: last[1] === '+' };
+}
+function guessCat(memo) {
+  for (const c in GUESS) if (GUESS[c].test(memo)) return c;
+  return '기타';
+}
+
+function rMoney() {
+  const cur = db.money.filter(x => inMonth(x, st.mm));
+  const out = cur.filter(x => x.type !== 'in'), inc = cur.filter(x => x.type === 'in');
+  const total = sum(out);
+  const pd = new Date(st.mm[0], st.mm[1] - 1, 1);
+  const prev = sum(db.money.filter(x => x.type !== 'in' && inMonth(x, [pd.getFullYear(), pd.getMonth()])));
+  const pct = (a, b) => b > 0 ? Math.max(0, Math.min(100, Math.round(a / b * 100))) : 0;
+
+  let h = db.pot.map(p => {
+    const lim = Number(p.limit) || 0;
+    if (lim) {
+      const all = db.money.filter(x => x.pot === p.id);
+      const used = sum(all.filter(x => x.type !== 'in')) - sum(all.filter(x => x.type === 'in'));
+      const left = lim - used;
+      return `<button type="button" class="potrow" data-pot="${esc(p.id)}"><span class="row"><b>${esc(p.name)}</b><span class="${left < 0 ? 'red' : ''}">${left < 0 ? won(-left) + ' 넘음' : won(left) + ' 남음'}</span></span><span class="bar"><i data-w="${pct(used, lim)}"></i></span><small class="soft">${won(lim)} 중 ${won(used)} 씀</small></button>`;
+    }
+    const pin = sum(inc.filter(x => x.pot === p.id)), pout = sum(out.filter(x => x.pot === p.id));
+    return `<button type="button" class="potrow" data-pot="${esc(p.id)}"><span class="row"><b>${esc(p.name)}</b><span>${won(pout)} 씀</span></span>${pin ? `<span class="bar"><i data-w="${pct(pout, pin)}"></i></span><small class="soft">${won(pin)} 들어와 ${pin >= pout ? won(pin - pout) + ' 남음' : won(pout - pin) + ' 모자람'}</small>` : ''}</button>`;
+  }).join('');
+
+  if (out.length) {
+    if (prev) {
+      const d = total - prev;
+      h += `<p>지난달보다 <b>${won(Math.abs(d))}</b> ${d > 0 ? '더' : '덜'} 썼어요</p>`;
+    }
+    const by = {};
+    for (const x of out) by[x.cat || '기타'] = (by[x.cat || '기타'] || 0) + (Number(x.amt) || 0);
+    const cats = Object.entries(by).sort((a, b) => b[1] - a[1]);
+    h += '<h2>어디에 썼나</h2>' + cats.map(([c, v]) =>
+      `<div class="cat"><span class="row"><span>${esc(c)}</span><span>${won(v)}</span></span><span class="bar ink"><i data-w="${pct(v, cats[0][1])}"></i></span></div>`).join('');
+    const who = {};
+    for (const x of out) if (x.who) who[x.who] = (who[x.who] || 0) + (Number(x.amt) || 0);
+    const ws = Object.entries(who);
+    if (ws.length > 1) h += '<p>' + ws.map(([w, v]) => `${esc(w)} <b>${won(v)}</b>`).join(' · ') + '</p>';
+  }
+  if (cur.length) h += '<h2>적은 것</h2>';
+  $('#dash').innerHTML = loaded ? h : '';
+  $$('#dash [data-w]').forEach(e => { requestAnimationFrame(() => { e.style.width = e.dataset.w + '%'; }); });
+
+  const pots = Object.fromEntries(db.pot.map(p => [p.id, p.name]));
+  return cur.sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : (b.at || 0) - (a.at || 0)).map(x => {
+    const d = parse(x.date);
+    const sub = [`${d.getMonth() + 1}월 ${d.getDate()}일`, x.type === 'in' ? '수입' : x.cat, pots[x.pot], x.who].filter(Boolean).map(esc).join(' · ');
+    return `<li data-id="${esc(x.id)}"><button type="button" class="txt" data-do="edit"><b>${esc(x.memo || x.cat || '수입')}</b><small class="soft">${sub}</small></button><span class="qty">${x.type === 'in' ? '+' : ''}${won(x.amt)}</span></li>`;
+  }).join('') || empty('아직 적은 게 없어요. 위에 "점심 12000"처럼 적어 보세요');
+}
+
+function moneySheet(it, ev) {
+  sheet(`<h2>${esc(it.memo || it.cat || '수입')}</h2>
+    <div class="two">${field('내용', 'memo', it.memo)}${field('금액', 'amt', it.amt, 'inputmode="numeric" required')}</div>
+    ${field('날짜', 'date', okDate(it.date), 'type="date" required')}
+    ${pick('type', [['out', '지출'], ['in', '수입']], it.type === 'in' ? 'in' : 'out')}
+    ${pick('cat', CATS.map(c => [c, c]), it.cat || '기타')}
+    ${db.pot.length ? pick('pot', db.pot.map(p => [p.id, p.name]), it.pot) : ''}
+    ${ACTS()}`, ev, {
+    save: v => { const amt = num(v.amt); if (amt) put('money', { ...it, ...v, amt }); else toast('금액을 적어 주세요'); },
+    del: () => del('money', it.id)
+  });
+}
+
+function potSheet(p, ev) {
+  const isNew = !p;
+  p = p || { id: crypto.randomUUID(), name: '', limit: '' };
+  sheet(`<h2>${isNew ? '카드·통장 추가' : esc(p.name)}</h2>
+    ${field('이름', 'name', p.name, 'required placeholder="복지카드, 월급 통장"')}
+    ${field('정해진 금액, 없으면 비워 두기', 'limit', p.limit, 'inputmode="numeric" placeholder="6500000"')}
+    <div class="acts"><button class="main mag">저장</button>${isNew ? '<button type="button" data-act="close">닫기</button>' : '<button type="button" class="hold" data-hold="del">꾹 눌러 지우기</button>'}</div>`, ev, {
+    save: v => put('pot', { ...p, name: v.name.trim(), limit: num(v.limit) || '' }),
+    del: () => del('pot', p.id),
+    close: () => {}
+  });
+}
+
+function meSheet(ev) {
+  sheet(`<h2>이 휴대폰은 누구 것인가요</h2>
+    ${field('이름', 'name', me(), 'placeholder="적어 두면 누가 썼는지 같이 남아요"')}
+    <div class="acts"><button class="main mag">저장</button><button type="button" data-act="close">닫기</button></div>`, ev, {
+    save: v => { try { localStorage.setItem('fridge.me', v.name.trim().slice(0, 12)); } catch {} render(); },
+    close: () => {}
+  });
+}
+
 const SK = '<li class="sk"></li>'.repeat(4);
 function render() {
+  if (!db.pot.some(p => p.id === st.pot)) st.pot = db.pot[0] ? db.pot[0].id : '';
+  $('#potSeg').innerHTML = db.pot.length > 1 ? db.pot.map(p => `<button type="button" data-seg="pot" data-v="${esc(p.id)}">${esc(p.name)}</button>`).join('') : '';
+  $('#me').textContent = me() ? me() + '의 휴대폰' : '이 휴대폰 이름 정하기';
   $$('[data-seg]').forEach(b => b.classList.toggle('on', st[b.dataset.seg] === b.dataset.v));
-  const lists = { stock: rStock, shop: rShop, supply: rSupply, recipes: rRecipes };
+  const lists = { stock: rStock, shop: rShop, supply: rSupply, recipes: rRecipes, money: rMoney };
   for (const k in lists) $('#l-' + k).innerHTML = loaded ? lists[k]() : SK;
   rCal();
   $('#tidy').hidden = !db.shop.some(x => x.done);
@@ -236,7 +355,7 @@ function setTab(t) {
   if (!TABS.includes(t)) t = 'stock';
   st.tab = t; st.q = '';
   $('#q').value = ''; $('#search').classList.remove('on');
-  $('#search').hidden = t === 'cal';
+  $('#search').hidden = t === 'cal' || t === 'money';
   $$('[data-view]').forEach(s => { s.hidden = s.dataset.view !== t; });
   $$('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   $('#glide').style.transform = `translateX(${TABS.indexOf(t) * 100}%)`;
@@ -391,7 +510,7 @@ function recipeForm(r, ev) {
 
 /* 누르기 */
 const DO = {
-  edit(kind, it, e) { ({ stock: stockSheet, shop: shopSheet, supply: supplySheet, cal: calSheet })[kind](it, e); },
+  edit(kind, it, e) { ({ stock: stockSheet, shop: shopSheet, supply: supplySheet, cal: calSheet, money: moneySheet })[kind](it, e); },
   view(kind, it, e) { recipeSheet(it, e); },
   check(kind, it) { pulse = it.id; put('shop', { ...it, done: !it.done }); },
   fav(kind, it) { if (!it.fav) pulse = it.id; put('recipes', { ...it, fav: !it.fav }); },
@@ -413,7 +532,13 @@ const ADD = {
   stock: f => ({ ...splitQty(f.text.value), place: st.place === '전체' ? '냉장' : st.place, exp: '', memo: '' }),
   shop: f => ({ name: f.text.value.trim(), kind: st.shopKind, done: false, at: Date.now() }),
   supply: f => ({ name: f.text.value.trim(), st: 'ok', memo: '' }),
-  cal: f => ({ title: f.text.value.trim(), date: st.day, time: f.time.value, memo: '' })
+  cal: f => ({ title: f.text.value.trim(), date: st.day, time: f.time.value, memo: '' }),
+  money: f => {
+    const p = parseMoney(f.text.value);
+    if (!p) { toast('금액도 같이 적어 주세요'); return null; }
+    const type = p.plus ? 'in' : st.mtype;
+    return { type, amt: p.amt, memo: p.memo, cat: type === 'in' ? '' : guessCat(p.memo), date: today(), pot: st.pot, who: me(), at: Date.now() };
+  }
 };
 
 function tidy() {
@@ -445,6 +570,14 @@ function wire() {
       return render();
     }
     if ((b = q('[data-day]'))) { st.day = b.dataset.day; return render(); }
+    if ((b = q('[data-mm]'))) {
+      const k = Number(b.dataset.mm), d = k ? new Date(st.mm[0], st.mm[1] + k, 1) : new Date();
+      st.mm = [d.getFullYear(), d.getMonth()];
+      return render();
+    }
+    if ((b = q('[data-pot]'))) { const p = db.pot.find(x => x.id === b.dataset.pot); return p && potSheet(p, e); }
+    if (q('#newPot')) return potSheet(null, e);
+    if (q('#me')) return meSheet(e);
     if (q('#newRecipe')) return recipeForm(null, e);
     if (q('#tidy')) return tidy();
     if (q('#out')) return signOut();
@@ -468,7 +601,9 @@ function wire() {
     if (f.id === 'loginForm') return login(f);
     const kind = f.dataset.add;
     if (!kind || !f.text.value.trim()) return;
-    put(kind, { id: crypto.randomUUID(), ...ADD[kind](f) });
+    const it = ADD[kind](f);
+    if (!it) return;
+    put(kind, { id: crypto.randomUUID(), ...it });
     f.reset();
     f.text.focus();
   });
@@ -530,6 +665,7 @@ async function start() {
   if (!sess) return;
   const d = new Date();
   st.ym = [d.getFullYear(), d.getMonth()];
+  st.mm = [d.getFullYear(), d.getMonth()];
   st.day = today();
   let t = location.hash.slice(1);
   if (!TABS.includes(t)) { try { t = localStorage.getItem('fridge.tab'); } catch {} }
@@ -539,5 +675,6 @@ async function start() {
 }
 
 st.ym = [new Date().getFullYear(), new Date().getMonth()];
+st.mm = st.ym.slice();
 wire();
 start();

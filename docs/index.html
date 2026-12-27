@@ -104,6 +104,29 @@
     <ul id="l-next" data-kind="cal"></ul>
   </section>
 
+  <section data-view="money" hidden>
+    <form class="add" data-add="money">
+      <input name="text" placeholder="점심 12000" autocomplete="off" enterkeyhint="done" required>
+      <button class="main mag">적기</button>
+    </form>
+    <div class="seg">
+      <button type="button" data-seg="mtype" data-v="out">지출</button>
+      <button type="button" data-seg="mtype" data-v="in">수입</button>
+    </div>
+    <div class="seg" id="potSeg"></div>
+    <div class="seg">
+      <button type="button" data-mm="-1">지난달</button>
+      <button type="button" data-mm="0">이번 달</button>
+      <button type="button" data-mm="1">다음달</button>
+    </div>
+    <div id="dash"></div>
+    <ul id="l-money" data-kind="money"></ul>
+    <div class="seg">
+      <button type="button" class="link" id="newPot">카드·통장 추가</button>
+      <button type="button" class="link" id="me"></button>
+    </div>
+  </section>
+
   <button type="button" id="out">로그아웃</button>
 
   <nav>
@@ -113,6 +136,7 @@
     <button type="button" data-tab="supply">생필품<em id="n-supply"></em></button>
     <button type="button" data-tab="recipes">레시피</button>
     <button type="button" data-tab="cal">달력<em id="n-cal"></em></button>
+    <button type="button" data-tab="money">가계부</button>
   </nav>
 </div>
 
