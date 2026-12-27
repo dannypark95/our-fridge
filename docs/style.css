@@ -160,7 +160,12 @@ ul.arrive li:nth-child(n+5) { animation-delay: .16s; }
 .bar i { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--red); transition: width .5s cubic-bezier(.3, 1, .4, 1); }
 .bar.ink i { background: var(--ink); }
 
-#out { display: block; margin: 44px 0 0; opacity: var(--soft); font-size: 14px; }
+/* 설정 */
+[data-view="set"] h2 { margin: 28px 0 6px; }
+[data-view="set"] h2:first-child { margin-top: 4px; }
+.flat { display: block; padding-left: 0; }
+.small { font-size: 14px; }
+#gear { width: 40px; height: 40px; display: grid; place-items: center; }
 
 /* 아래 탭. 그림은 직접 그린 것만 쓴다 */
 nav {
@@ -187,7 +192,7 @@ nav em { position: absolute; top: 5px; left: calc(50% + 13px); font-style: norma
 .blk .row { padding: 3px 0; font-size: 17px; }
 .blk .more { display: block; padding: 3px 0; font-size: 17px; }
 #today .sk { list-style: none; }
-#themes { margin-top: 40px; }
+#themes { margin: 4px 0 0; }
 #week { margin: 0 0 10px; }
 #today ul { margin: 0 0 4px; }
 .head button { font: inherit; }

@@ -9,9 +9,9 @@ function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-const TABS = ['home', 'shop', 'stock', 'supply', 'recipes', 'cal', 'todo', 'money'];
+const TABS = ['home', 'set', 'shop', 'stock', 'supply', 'recipes', 'cal', 'todo', 'money'];
 // 아래 탭 네 개: 오늘, 살림, 계획, 가계부. 살림과 계획은 안에서 화면을 오간다
-const NAV = { home: ['home'], house: ['shop', 'stock', 'supply', 'recipes'], plan: ['cal', 'todo'], money: ['money'] };
+const NAV = { home: ['home', 'set'], house: ['shop', 'stock', 'supply', 'recipes'], plan: ['cal', 'todo'], money: ['money'] };
 const GROUPS = Object.keys(NAV);
 const groupOf = t => GROUPS.find(g => NAV[g].includes(t));
 const WD = '일월화수목금토';
@@ -261,6 +261,7 @@ function title() {
   if (!loaded) return '우리집 냉장고';
   switch (st.tab) {
     case 'home': return nice(today());
+    case 'set': return '설정';
     case 'stock': return u ? `빨리 먹을 것 ${u}개` : db.stock.length ? `냉장고에 ${db.stock.length}가지` : '냉장고가 비었어요';
     case 'shop': return left ? `살 것 ${left}개` : '살 것 없음';
     case 'supply': return low ? `떨어져 가는 것 ${low}개` : '생필품 넉넉해요';
@@ -547,7 +548,9 @@ function setTab(t) {
   const g = groupOf(t);
   st.tab = t; st.sub[g] = t; st.q = '';
   $('#q').value = ''; $('#search').classList.remove('on');
-  $('#search').hidden = t === 'home' || t === 'cal' || t === 'todo' || t === 'money';
+  $('#search').hidden = t === 'home' || t === 'set' || t === 'cal' || t === 'todo' || t === 'money';
+  $('#gear').hidden = t !== 'home';
+  if (t === 'set') refreshPush();
   $$('[data-view]').forEach(s => { s.hidden = s.dataset.view !== t; });
   $$('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   $$('[data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === g));
@@ -716,6 +719,7 @@ function addShop(name, kind) {
   name = String(name || '').trim();
   if (!name || db.shop.some(x => x.name === name && !x.done)) return false;
   put('shop', { id: crypto.randomUUID(), name, kind, done: false, at: Date.now() });
+  noteShop(name);
   return true;
 }
 
@@ -822,6 +826,74 @@ const DO = {
   }
 };
 
+/* 알림: 휴대폰마다 한 번 켠다. 아침에 챙길 것, 상대가 장보기에 담았을 때만 온다 */
+function b64u(s) {
+  const b = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(b, c => c.charCodeAt(0));
+}
+const canPush = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !!C.vapid;
+async function mySub() {
+  if (!canPush()) return null;
+  const reg = await navigator.serviceWorker.ready;
+  return reg.pushManager.getSubscription();
+}
+async function callFn(body) {
+  const t = await token();
+  return fetch(C.url + '/functions/v1/notify', {
+    method: 'POST',
+    headers: { apikey: C.key, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+}
+async function refreshPush() {
+  const btn = $('#pushBtn'), note = $('#pushNote');
+  if (!canPush()) {
+    btn.hidden = true;
+    note.textContent = '이 화면에서는 알림을 켤 수 없어요. 아이폰은 홈 화면에 추가한 뒤 그 아이콘으로 열어 주세요';
+    return;
+  }
+  const on = !!(await mySub().catch(() => null));
+  btn.hidden = false;
+  btn.textContent = on ? '알림 끄기' : '알림 켜기';
+  note.textContent = on ? '아침에 챙길 것이 있을 때, 상대가 장보기에 담았을 때 알려 드려요' : '';
+}
+async function togglePush() {
+  const btn = $('#pushBtn');
+  try {
+    const cur = await mySub();
+    if (cur) {
+      const ep = cur.endpoint;
+      await cur.unsubscribe();
+      await api('push_subs?endpoint=eq.' + encodeURIComponent(ep), { method: 'DELETE' }).catch(() => {});
+      toast('알림을 껐어요');
+    } else {
+      if (await Notification.requestPermission() !== 'granted') { toast('알림이 막혀 있어요. 휴대폰 설정에서 허용해 주세요'); return; }
+      btn.textContent = '켜는 중';
+      const reg = await navigator.serviceWorker.ready;
+      const s = (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(C.vapid) })).toJSON();
+      await api('push_subs?on_conflict=endpoint', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({ endpoint: s.endpoint, p256dh: s.keys.p256dh, auth: s.keys.auth, who: me() })
+      });
+      callFn({ kind: 'test', only: s.endpoint }).catch(() => {});
+      toast('알림을 켰어요');
+    }
+  } catch { toast('알림 설정을 바꾸지 못했어요'); }
+  refreshPush();
+}
+// 장보기에 담은 것은 40초 모았다가 한 번만 알린다
+let shopBuf = [], shopT;
+function noteShop(name) {
+  if (!canPush() || !name) return;
+  shopBuf.push(String(name));
+  clearTimeout(shopT);
+  shopT = setTimeout(async () => {
+    const names = shopBuf; shopBuf = [];
+    try { const s = await mySub(); await callFn({ kind: 'shop', names, who: me(), skip: s ? s.endpoint : '' }); } catch {}
+  }, 40000);
+}
+
 function splitQty(s) {
   s = s.trim();
   const m = s.match(/^(.*\S)\s+(\d\S*)$/);
@@ -865,7 +937,7 @@ function wire() {
     if ((b = q('[data-nav]'))) {
       const svg = b.querySelector('svg');
       svg.classList.remove('squash'); void svg.getBoundingClientRect(); svg.classList.add('squash');
-      return setTab(st.sub[b.dataset.nav] || NAV[b.dataset.nav][0]);
+      return setTab(b.dataset.nav === 'home' ? 'home' : st.sub[b.dataset.nav] || NAV[b.dataset.nav][0]);
     }
     if ((b = q('[data-tab]'))) return setTab(b.dataset.tab);
     if ((b = q('[data-seg]'))) { st[b.dataset.seg] = b.dataset.v; return render(); }
@@ -893,6 +965,8 @@ function wire() {
       return r && payRule(r, ym);
     }
     if ((b = q('[data-rule]'))) { const r = db.rule.find(x => x.id === b.dataset.rule); return r && ruleSheet(r, e); }
+    if (q('#gear')) return setTab('set');
+    if (q('#pushBtn')) return togglePush();
     if (q('#newRule')) return ruleSheet(null, e);
     if (q('#csvBtn')) return $('#csvFile').click();
     if (q('#newPot')) return potSheet(null, e);
@@ -935,6 +1009,7 @@ function wire() {
     const it = ADD[kind](f);
     if (!it) return;
     put(kind, { id: crypto.randomUUID(), ...it });
+    if (kind === 'shop') noteShop(it.name);
     f.reset();
     f.text.focus();
   });

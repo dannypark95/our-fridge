@@ -23,3 +23,16 @@ self.addEventListener('fetch', e => {
     return res;
   }).catch(() => caches.match(r, { ignoreSearch: true }).then(hit => hit || caches.match('./'))));
 });
+
+// 알림
+self.addEventListener('push', e => {
+  let m = {};
+  try { m = e.data.json(); } catch {}
+  e.waitUntil(self.registration.showNotification(m.title || '우리집 냉장고', {
+    body: m.body || '', tag: m.tag || 'fridge', icon: 'icon-192.png', badge: 'icon-192.png'
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(cs => cs.length ? cs[0].focus() : self.clients.openWindow('./')));
+});

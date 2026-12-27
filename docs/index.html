@@ -34,6 +34,9 @@
 <div id="app" hidden>
   <header>
     <h1 id="title"></h1>
+    <button type="button" id="gear" aria-label="설정" hidden>
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3.5 7h9M17.5 7h3M3.5 12h3M11.5 12h9M3.5 17h8M16.5 17h4"/><circle cx="15" cy="7" r="2.3"/><circle cx="9" cy="12" r="2.3"/><circle cx="14" cy="17" r="2.3"/></svg>
+    </button>
     <div class="search" id="search">
       <input id="q" type="search" placeholder="찾기" aria-label="찾기">
       <button id="qBtn" type="button" aria-label="찾기">
@@ -45,14 +48,6 @@
   <section data-view="home">
     <div class="grid" id="week"></div>
     <div id="today"></div>
-    <div class="seg" id="themes">
-      <button type="button" data-pick="tomato">토마토</button>
-      <button type="button" data-pick="spinach">시금치</button>
-      <button type="button" data-pick="mackerel">고등어</button>
-      <button type="button" data-pick="eggplant">가지</button>
-      <button type="button" data-pick="pumpkin">단호박</button>
-      <button type="button" data-pick="gim">김</button>
-    </div>
   </section>
 
   <section data-view="stock" hidden>
@@ -159,11 +154,27 @@
       <button type="button" class="link" id="newPot">카드·통장 추가</button>
       <button type="button" class="link" id="csvBtn">파일로 넣기</button>
       <input type="file" id="csvFile" accept=".csv,.txt,text/csv" hidden>
-      <button type="button" class="link" id="me"></button>
     </div>
   </section>
 
-  <button type="button" id="out">로그아웃</button>
+  <section data-view="set" hidden>
+    <h2>이 휴대폰</h2>
+    <button type="button" class="link flat" id="me"></button>
+    <h2>알림</h2>
+    <button type="button" class="link flat" id="pushBtn">알림 켜기</button>
+    <p class="soft small" id="pushNote"></p>
+    <h2>색</h2>
+    <div class="seg" id="themes">
+      <button type="button" data-pick="tomato">토마토</button>
+      <button type="button" data-pick="spinach">시금치</button>
+      <button type="button" data-pick="mackerel">고등어</button>
+      <button type="button" data-pick="eggplant">가지</button>
+      <button type="button" data-pick="pumpkin">단호박</button>
+      <button type="button" data-pick="gim">김</button>
+    </div>
+    <h2>계정</h2>
+    <button type="button" class="link flat" id="out">로그아웃</button>
+  </section>
 
   <nav>
     <i class="glide" id="glide"></i>
