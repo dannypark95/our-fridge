@@ -1092,14 +1092,14 @@ function supplySheet(it, ev) {
 function calSheet(it, ev) {
   const isNew = !it;
   it = it || { id: crypto.randomUUID(), title: '', date: st.day, time: '', memo: '', who: '같이', place: '' };
-  // 전에 적었던 장소를 최근 순으로 다섯 개까지 바로 고를 수 있게 한다
-  const places = [...new Set(db.cal.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).map(x => String(x.place || '').trim()).filter(Boolean))].filter(p => p !== it.place).slice(0, 5);
+  // 전에 적었던 장소는 늘어놓지 않고, 장소 칸에 글자를 칠 때만 후보로 뜬다(사용자 요청)
+  const places = [...new Set(db.cal.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).map(x => String(x.place || '').trim()).filter(Boolean))].filter(p => p !== it.place).slice(0, 12);
   sheet(`<h2>${isNew ? '일정 추가' : esc(it.title)}</h2>
     ${field('일정', 'title', it.title, 'required enterkeyhint="done"')}
     <div class="two">${field('날짜', 'date', okDate(it.date), 'type="date" required')}${field('시간', 'time', it.time, 'type="time"')}</div>
     ${whoPick(it.who)}
-    ${field('장소', 'place', it.place || '', 'maxlength="40" placeholder="병원 이름, 식당, 부모님 댁"')}
-    ${places.length ? `<div class="quick">${places.map(p => `<button type="button" data-place="${esc(p)}">${esc(p)}</button>`).join('')}</div>` : ''}
+    ${field('장소', 'place', it.place || '', 'maxlength="40" list="placeList" autocomplete="off" placeholder="병원 이름, 식당, 부모님 댁"')}
+    <datalist id="placeList">${places.map(p => `<option value="${esc(p)}"></option>`).join('')}</datalist>
     ${it.place ? `<div class="links"><a href="https://map.naver.com/p/search/${encodeURIComponent(it.place)}" target="_blank" rel="noopener noreferrer">네이버 지도</a><a href="https://map.kakao.com/?q=${encodeURIComponent(it.place)}" target="_blank" rel="noopener noreferrer">카카오맵</a></div>` : ''}
     ${field('메모', 'memo', it.memo)}
     ${isNew ? '<div class="acts"><button class="main mag">추가</button><button type="button" data-act="close">닫기</button></div>' : ACTS()}`, ev, {
