@@ -534,7 +534,6 @@ function moneySheet(it, ev) {
     del: () => del('money', it.id),
     close: () => {}
   });
-  if (isNew) $('#sheet input[name=memo]').focus();
 }
 
 function potSheet(p, ev) {
@@ -694,7 +693,6 @@ function todoSheet(it, ev) {
     del: () => del('todo', it.id),
     close: () => {}
   });
-  if (isNew) $('#sheet input[name=f_title]').focus();
 }
 
 function dayMarks() {
@@ -939,7 +937,6 @@ function calSheet(it, ev) {
     del: () => del('cal', it.id),
     close: () => {}
   });
-  if (isNew) $('#sheet input[name=f_title]').focus();
 }
 
 function lines(s) { return String(s || '').split('\n').map(x => x.trim()).filter(Boolean); }
@@ -1163,8 +1160,8 @@ function quickSheet(kind, ev) {
     save: v => { addQuick(kind, v.text, v); $('#sheet input[name=text]').focus(); return false; },
     close: () => {}
   });
+  // 창을 열 때 키보드를 바로 띄우지 않는다. 먼저 전체를 보고, 적을 칸을 눌렀을 때 키보드가 올라온다
   refreshQ();
-  $('#sheet input[name=text]').focus();
 }
 function fabGo(ev) {
   const t = st.tab;
