@@ -680,12 +680,12 @@ function rHome() {
   return out.join('') || '<div class="card"><p class="none">오늘은 챙길 게 없어요</p></div>';
 }
 
-function swipe(dir) {
-  const t = st.tab;
-  if (t === 'cal') { const d = new Date(st.ym[0], st.ym[1] + dir, 1); st.ym = [d.getFullYear(), d.getMonth()]; render(); }
+function swipe(dir, onGrid) {
+  const t = st.tab, g = NAV[groupOf(t)];
+  if (t === 'cal' && onGrid) { const d = new Date(st.ym[0], st.ym[1] + dir, 1); st.ym = [d.getFullYear(), d.getMonth()]; render(); }
   else if (t === 'money') { const d = new Date(st.mm[0], st.mm[1] + dir, 1); st.mm = [d.getFullYear(), d.getMonth()]; render(); }
-  else if (groupOf(t) === 'house') {
-    const g = NAV.house, i = g.indexOf(t) + dir;
+  else if (g.length > 1) {
+    const i = g.indexOf(t) + dir;
     if (i < 0 || i >= g.length) return;
     setTab(g[i]);
   } else return;
@@ -1047,19 +1047,21 @@ function wire() {
     }
   });
 
-  // 옆으로 밀기: 달력과 가계부는 달을 넘기고, 살림은 옆 화면으로 간다
-  let sx = null, sy = 0, s0 = 0;
+  // 옆으로 밀기 규칙은 하나다: 위쪽 큰 글자로 나뉜 옆 화면으로 간다(살림 네 개, 계획 두 개).
+  // 달이 넘어가는 것은 달 자체를 밀 때뿐이다: 달력 그림 위, 그리고 옆 화면이 없는 가계부
+  let sx = null, sy = 0, s0 = 0, onGrid = false;
   const app = $('#app');
   app.addEventListener('touchstart', e => {
     if (e.touches.length !== 1 || cur || e.target.closest('input, textarea, nav')) { sx = null; return; }
     sx = e.touches[0].clientX; sy = e.touches[0].clientY; s0 = Date.now();
+    onGrid = !!e.target.closest('#grid');
   }, { passive: true });
   app.addEventListener('touchend', e => {
     if (sx === null) return;
     const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
     sx = null;
     if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.8 || Date.now() - s0 > 700) return;
-    swipe(dx < 0 ? 1 : -1);
+    swipe(dx < 0 ? 1 : -1, onGrid);
   }, { passive: true });
 
   $('#q').addEventListener('input', e => { st.q = e.target.value.trim(); render(); });
