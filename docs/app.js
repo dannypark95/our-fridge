@@ -785,9 +785,31 @@ function swipe(dir, onGrid) {
   sec.classList.remove('sl', 'sr'); void sec.offsetWidth; sec.classList.add(dir > 0 ? 'sl' : 'sr');
 }
 
+// 손끝 진동. 안드로이드는 vibrate를 쓰고, 아이폰은 vibrate가 없어서 스위치 칸이 눌릴 때 나는 기본 진동을 빌린다.
+// 아이폰 버전에 따라 안 날 수 있다. 안 나도 아무 문제 없이 지나간다
+let hapEl;
+function haptic() {
+  try {
+    if (navigator.vibrate) { navigator.vibrate(8); return; }
+    if (!hapEl) {
+      hapEl = document.createElement('label');
+      hapEl.className = 'hap';
+      hapEl.setAttribute('aria-hidden', 'true');
+      const i = document.createElement('input');
+      i.type = 'checkbox';
+      i.setAttribute('switch', '');
+      i.tabIndex = -1;
+      hapEl.append(i);
+      document.body.append(hapEl);
+    }
+    hapEl.click();
+  } catch {}
+}
+
 let toastT;
 // 되돌릴 수 있는 일에는 "되돌리기"를 붙여 5초 동안 띄운다
 function toast(msg, undo) {
+  haptic();
   const el = $('#toast');
   el.textContent = msg;
   if (undo) {
@@ -827,6 +849,8 @@ function sheet(html, ev, handlers, quiet) {
   s.style.transform = '';
   s.innerHTML = html;
   d.hidden = false;
+  // 창이 떠 있는 동안 뒤 화면이 따라 움직이지 않게 묶는다
+  document.documentElement.classList.add('lock');
   cur = handlers;
   if (!quiet && !wasOpen) {
     s.classList.remove('open'); void s.offsetWidth; s.classList.add('open');
@@ -839,7 +863,7 @@ function closeSheet() {
   if (d.hidden) return;
   d.classList.add('closing');
   clearTimeout(closeT);
-  closeT = setTimeout(() => { d.hidden = true; d.classList.remove('closing'); $('#sheet').innerHTML = ''; $('#sheet').style.transform = ''; }, 230);
+  closeT = setTimeout(() => { d.hidden = true; d.classList.remove('closing'); $('#sheet').innerHTML = ''; $('#sheet').style.transform = ''; document.documentElement.classList.remove('lock'); }, 230);
 }
 function values() { return Object.fromEntries([...new FormData($('#sheet'))].map(([k, v]) => [k.replace(/^f_/, ''), v])); }
 
@@ -995,8 +1019,8 @@ const DO = {
   edit(kind, it, e) { ({ stock: stockSheet, shop: shopSheet, supply: supplySheet, cal: calSheet, money: moneySheet, todo: todoSheet })[kind](it, e); },
   view(kind, it, e) { recipeSheet(it, e); },
   // 체크는 다시 누르면 풀리므로 알림을 띄우지 않는다
-  check(kind, it) { pulse = it.id; put(kind, { ...it, done: !it.done }); },
-  fav(kind, it) { if (!it.fav) pulse = it.id; put('recipes', { ...it, fav: !it.fav }); },
+  check(kind, it) { haptic(); pulse = it.id; put(kind, { ...it, done: !it.done }); },
+  fav(kind, it) { haptic(); if (!it.fav) pulse = it.id; put('recipes', { ...it, fav: !it.fav }); },
   cycle(kind, it) {
     const next = { ok: 'low', low: 'none', none: 'ok' }[it.st] || 'low';
     pulse = it.id;
@@ -1142,20 +1166,29 @@ function refreshQ() {
     return `<button type="button" data-fill="${esc(n)}">${esc(n)}${p && p[2] ? `<small>${p[1]} ${p[2]}일</small>` : ''}</button>`;
   }).join('');
 }
+// 담기에 성공하면 true. 창은 하나 담으면 닫는다(사용자 요청: 담았는데 창이 남아 있으면 헷갈린다)
 function addQuick(kind, text, v) {
   const name = String(text || '').trim();
-  if (!name) return;
-  if (kind === 'shop') { st.store = v.store || ''; toast(addShop(name, v.kind === 'supply' ? 'supply' : 'food', v.store) ? name + ' 담았어요' : '이미 담겨 있어요'); }
-  else if (kind === 'stock') {
-    const it = stockFrom(name, v.place || '');
-    if (db.stock.some(x => x.name === it.name)) toast('이미 있어요');
-    else { put('stock', { id: crypto.randomUUID(), ...it }); toast(it.name + ' 넣었어요'); }
-  }
-  else if (db.supply.some(x => x.name === name)) toast('이미 있어요');
-  else { const it = { name, st: 'ok', memo: '' }; put('supply', { id: crypto.randomUUID(), ...it, cat: v.cat || supplyCat(it) }); toast(name + ' 추가했어요'); }
+  if (!name) return false;
   if (v.kind) st.shopKind = v.kind;
-  const inp = $('#sheet input[name=text]');
-  if (inp) { inp.value = ''; refreshQ(); }
+  if (kind === 'shop') {
+    st.store = v.store || '';
+    const ok = addShop(name, v.kind === 'supply' ? 'supply' : 'food', v.store);
+    toast(ok ? name + ' 담았어요' : '이미 담겨 있어요');
+    return ok;
+  }
+  if (kind === 'stock') {
+    const it = stockFrom(name, v.place || '');
+    if (db.stock.some(x => x.name === it.name)) { toast('이미 있어요'); return false; }
+    put('stock', { id: crypto.randomUUID(), ...it });
+    toast(it.name + ' 넣었어요');
+    return true;
+  }
+  if (db.supply.some(x => x.name === name)) { toast('이미 있어요'); return false; }
+  const it = { name, st: 'ok', memo: '' };
+  put('supply', { id: crypto.randomUUID(), ...it, cat: v.cat || supplyCat(it) });
+  toast(name + ' 추가했어요');
+  return true;
 }
 function quickSheet(kind, ev) {
   const t = QUICK[kind];
@@ -1164,10 +1197,10 @@ function quickSheet(kind, ev) {
     ${kind === 'shop' ? pick('kind', [['food', '식품'], ['supply', '생필품']], st.shopKind) + pick('store', [['', '어디서든'], ...shopStores().map(s => [s, s])], shopStores().includes(st.store) ? st.store : '') : ''}
     ${kind === 'stock' ? pick('place', [['', '보관은 알아서'], ['냉장', '냉장'], ['냉동', '냉동'], ['실온', '실온']], '') : ''}
     ${kind === 'supply' ? pick('cat', [['', '분류는 알아서'], ...supplyCats().map(c => [c, c])], '') : ''}
-    <div class="sug" id="qsug"></div>
-    <div class="acts"><button type="button" data-act="close">다 담았어요</button></div>`, ev, {
+    <div class="sug" id="qsug"></div>`, ev, {
     kind,
-    save: v => { addQuick(kind, v.text, v); $('#sheet input[name=text]').focus(); return false; },
+    msg: '',
+    save: v => addQuick(kind, v.text, v) ? undefined : false,
     close: () => {}
   });
   // 창을 열 때 키보드를 바로 띄우지 않는다. 먼저 전체를 보고, 적을 칸을 눌렀을 때 키보드가 올라온다
@@ -1202,6 +1235,14 @@ function splitQty(s) {
 }
 
 // 산 것 정리: 식품은 냉장고로(기본 보관 장소와 기한), 생필품은 넉넉함으로. 쓴 돈을 적으면 가계부에 장보기로 들어간다
+// 지우기 전에 한 번 묻는다(사용자 요청). 지운 뒤에도 되돌리기는 뜬다
+function ask(text, yes, fn) {
+  sheet(`<h2>${esc(text)}</h2>
+    <div class="acts"><button type="button" class="main danger" data-act="yes">${esc(yes)}</button><button type="button" data-act="close">취소</button></div>`, null, {
+    yes: () => { fn(); },
+    close: () => {}
+  });
+}
 const TRAY = 136;
 let swiped = 0;
 function closeRows(except) {
@@ -1211,7 +1252,7 @@ function rowAct(li, act) {
   const kind = li.parentNode.dataset.kind, it = db[kind].find(x => x.id === li.dataset.id);
   closeRows();
   if (!it) return;
-  if (act === 'del') return undoable('지웠어요', () => del(kind, it.id));
+  if (act === 'del') return ask(`"${it.name || it.title || it.memo || '이 항목'}" 지울까요?`, '지우기', () => undoable('지웠어요', () => del(kind, it.id)));
   if (kind === 'recipes') return recipeForm(it, null);
   DO.edit(kind, it, null);
 }
@@ -1258,6 +1299,7 @@ function wire() {
     if ((b = q('[data-nav]'))) {
       const svg = b.querySelector('svg');
       svg.classList.remove('squash'); void svg.getBoundingClientRect(); svg.classList.add('squash');
+      haptic();
       return setTab(b.dataset.nav === 'home' ? 'home' : st.sub[b.dataset.nav] || NAV[b.dataset.nav][0]);
     }
     if ((b = q('[data-tab]'))) return setTab(b.dataset.tab);
@@ -1304,7 +1346,8 @@ function wire() {
     if (q('#tidy')) return tidy(e);
     if ((b = q('[data-clear]'))) {
       const k = b.dataset.clear, n = db[k].length;
-      return undoable(`${k === 'shop' ? '살 것' : '식품'} ${n}개를 모두 지웠어요`, () => delMany(k, db[k].map(x => x.id)));
+      const what = k === 'shop' ? '살 것' : '식품';
+      return ask(`${what} ${n}개를 모두 지울까요?`, '모두 지우기', () => undoable(`${what} ${n}개를 모두 지웠어요`, () => delMany(k, db[k].map(x => x.id))));
     }
     if (q('#out')) return signOut();
     if (q('#qBtn')) {
@@ -1374,9 +1417,15 @@ function wire() {
     if (dy0 === null) return;
     dyd = Math.max(0, e.touches[0].clientY - dy0);
     if (sh.scrollTop > 0) { dyd = 0; dy0 = null; sh.style.transform = ''; return; }
+    if (dyd > 0 && e.cancelable) e.preventDefault();
     sh.style.transition = 'none';
     sh.style.transform = 'translateY(' + dyd + 'px)';
-  }, { passive: true });
+  }, { passive: false });
+  // 창 바깥(어두운 부분)을 밀어도 뒤 화면이 움직이지 않는다. 창 안에서는 창이 끝까지 내려갔거나 올라갔을 때만 막는다
+  $('#dim').addEventListener('touchmove', e => {
+    if (!e.cancelable) return;
+    if (!e.target.closest('#sheet') || sh.scrollHeight <= sh.clientHeight) e.preventDefault();
+  }, { passive: false });
   sh.addEventListener('touchend', () => {
     if (dy0 === null) return;
     dy0 = null;
@@ -1390,7 +1439,8 @@ function wire() {
 
   // 목록의 줄을 왼쪽으로 밀면 수정·지우기가 나온다. 끝까지 밀면 바로 지운다(되돌리기 가능).
   // 줄 위에서 시작한 옆 밀기는 줄의 것이고, 화면 넘기기는 줄 밖에서 시작했을 때만 한다
-  let rw = null;
+  let rw = null, py = null, px = 0, pd = 0;
+  const ptr = $('#ptr');
   document.addEventListener('touchstart', e => {
     const li = !cur && e.touches.length === 1 && e.target.closest('#app ul[data-kind] > li[data-id]');
     if (!li) { rw = null; if (!e.target.closest('.swipe')) closeRows(); return; }
@@ -1408,7 +1458,9 @@ function wire() {
       rw.li.classList.remove('anim');
     }
     rw.dx = Math.max(-rw.li.offsetWidth, Math.min(0, rw.base + dx));
-    rw.li.style.setProperty('--dx', rw.dx + 'px');
+    // 버튼은 제자리까지만 나오고, 더 밀면 조금씩만 따라온다(이름을 덮지 않게)
+    const shown = rw.dx < -TRAY ? -TRAY - (-rw.dx - TRAY) * 0.15 : rw.dx;
+    rw.li.style.setProperty('--dx', shown + 'px');
   }, { passive: true });
   document.addEventListener('touchend', () => {
     if (!rw || !rw.on) { rw = null; return; }
@@ -1416,24 +1468,38 @@ function wire() {
     rw = null;
     swiped = Date.now();
     li.classList.add('anim');
-    if (dx < -li.offsetWidth * 0.62) return rowAct(li, 'del');
-    const open = dx < -TRAY / 2;
+    const full = dx < -li.offsetWidth * 0.62;
+    const open = !full && dx < -TRAY / 2;
     li.classList.toggle('open', open);
     li.style.setProperty('--dx', open ? -TRAY + 'px' : '0px');
+    if (open) haptic();
+    if (full) rowAct(li, 'del');
+  }, { passive: true });
+  // 아이폰이 손짓을 가로채면(스크롤, 화면 가장자리 등) touchend 대신 touchcancel이 온다. 그때도 원래대로 돌려놓는다
+  document.addEventListener('touchcancel', () => {
+    if (rw && rw.on) { rw.li.classList.add('anim'); rw.li.classList.remove('open'); rw.li.style.setProperty('--dx', '0px'); }
+    rw = null;
+    sx = null;
+    py = null; pd = 0;
+    ptr.classList.add('back'); ptr.style.opacity = 0; ptr.style.transform = '';
+    dy0 = null; sh.style.transition = ''; sh.style.transform = '';
   }, { passive: true });
 
   // 맨 위에서 아래로 당기면 새로 고친다. 홈 화면 앱에는 새로 고침 버튼이 없어서 넣었다.
   // 화면을 통째로 다시 불러와 새 내용과 새 버전을 함께 받고, 보던 화면으로 돌아온다
-  let py = null, pd = 0;
-  const ptr = $('#ptr');
+
   app.addEventListener('touchstart', e => {
     py = window.scrollY <= 0 && !cur && !$('#app').hidden && e.touches.length === 1 && !e.target.closest('nav, #dim, #fab') ? e.touches[0].clientY : null;
+    px = e.touches[0] ? e.touches[0].clientX : 0;
     pd = 0;
     ptr.classList.remove('back');
   }, { passive: true });
   app.addEventListener('touchmove', e => {
     if (py === null) return;
-    pd = window.scrollY > 0 ? 0 : Math.max(0, (e.touches[0].clientY - py) / 2.2);
+    const ddx = Math.abs(e.touches[0].clientX - px), ddy = e.touches[0].clientY - py;
+    // 옆으로 미는 중이거나 줄을 밀고 있으면 새로 고침이 아니다
+    if ((rw && rw.on) || ddx > Math.abs(ddy)) { py = null; pd = 0; ptr.style.opacity = 0; ptr.style.transform = ''; return; }
+    pd = window.scrollY > 0 ? 0 : Math.max(0, ddy / 2.2);
     const y = Math.min(pd, 84);
     ptr.style.opacity = y > 10 ? 1 : 0;
     ptr.style.transform = 'translateY(' + (y - 50) + 'px) rotate(' + y * 4 + 'deg)';
@@ -1443,6 +1509,7 @@ function wire() {
     py = null;
     ptr.classList.add('back');
     if (pd >= 64) {
+      haptic();
       ptr.classList.add('spin');
       ptr.style.transform = 'translateY(26px)';
       location.hash = st.tab;
@@ -1467,7 +1534,7 @@ function wire() {
   $('#dim').addEventListener('click', e => {
     if (e.target.id === 'dim') return closeSheet();
     const fl = e.target.closest('[data-fill]');
-    if (fl && cur && cur.kind) { addQuick(cur.kind, fl.dataset.fill, values()); return; }
+    if (fl && cur && cur.kind) { if (addQuick(cur.kind, fl.dataset.fill, values())) closeSheet(); return; }
     const pl = e.target.closest('[data-place]');
     if (pl) { $('#sheet input[name=place]').value = pl.dataset.place; return; }
     const d = e.target.closest('[data-days]');
@@ -1477,7 +1544,10 @@ function wire() {
     const a = e.target.closest('[data-act]');
     if (!a || !cur) return;
     // 지우기는 묻지 않고 바로 지우고, 되돌리기를 띄운다
-    if (a.dataset.act === 'del') { const h = cur; closeSheet(); return undoable('지웠어요', () => { h.del(); }); }
+    if (a.dataset.act === 'del') {
+      const h = cur, t = ($('#sheet h2') || {}).textContent || '이 항목';
+      return ask(`"${t}" 지울까요?`, '지우기', () => undoable('지웠어요', () => { h.del(); }));
+    }
     if (cur[a.dataset.act](values()) !== false) closeSheet();
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && cur) closeSheet(); });

@@ -96,6 +96,7 @@ input[type=time], input[type=date] { min-height: 46px; }
 /* 적는 동안 뜨는 후보. 누르면 바로 들어간다 */
 .sug { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .sug:not(:empty) { margin: 10px 2px 0; }
+#qsug { padding-bottom: calc(22px + env(safe-area-inset-bottom)); min-height: 20px; }
 .sug button { color: var(--red); font-weight: 600; padding: 5px 0; }
 .sug small { font-size: 13px; font-weight: 400; opacity: var(--soft); margin-left: 4px; color: var(--ink); }
 .links { display: flex; gap: 20px; margin-top: 18px; }
@@ -277,6 +278,8 @@ li.sw.anim > .swipe { transition: transform .22s cubic-bezier(.2, .9, .3, 1); }
 .swipe svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .swipe [data-sw="del"] { background: var(--warn, var(--red)); color: #fff; }
 
+.hap { position: fixed; left: -99px; top: 0; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
+
 /* 옆으로 밀어 넘기기 */
 .sl { animation: sl .22s ease-out; }
 .sr { animation: sr .22s ease-out; }
@@ -293,6 +296,10 @@ li.sw.anim > .swipe { transition: transform .22s cubic-bezier(.2, .9, .3, 1); }
 #sheet { transition: transform .26s cubic-bezier(.2, .9, .3, 1); }
 #sheet.open { animation: up .34s cubic-bezier(.2, .9, .3, 1); }
 @keyframes up { from { transform: translateY(100%); } }
+/* 창이 떠 있는 동안 뒤 화면을 묶는다. 그래도 틈이 생기면 보이지 않게 어두운 면을 바깥까지 넓힌다 */
+html.lock, html.lock body { overflow: hidden; overscroll-behavior: none; }
+#dim { box-shadow: 0 0 0 100vmax rgb(29 27 25 / .58); }
+#dim.closing { box-shadow: 0 0 0 100vmax transparent; }
 #dim { animation: dim .22s ease-out; }
 @keyframes dim { from { background: transparent; } }
 #dim.closing { background: transparent; transition: background .22s; }
@@ -327,6 +334,7 @@ li.sw.anim > .swipe { transition: transform .22s cubic-bezier(.2, .9, .3, 1); }
 .acts .main { padding: 11px 24px; }
 .acts button:not(.main) { font-weight: 600; padding: 10px 0; }
 .acts .del { margin-left: auto; color: var(--warn, var(--red)); }
+.main.danger { background: var(--warn, var(--red)); color: #fff; }
 .serve { display: flex; align-items: center; gap: 16px; margin: 18px 0 6px; font-weight: 600; }
 .serve button { width: 36px; height: 36px; border-radius: 8px; background: var(--field); font-size: 20px; line-height: 1; }
 .ing li { min-height: 0; padding: 5px 0; justify-content: space-between; }
