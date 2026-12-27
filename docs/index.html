@@ -57,6 +57,7 @@
       <input name="text" placeholder="우유 2개" autocomplete="off" enterkeyhint="done" required>
       <button class="main mag">넣기</button>
     </form>
+    <div class="sug" data-sug="stock"></div>
     <div class="seg">
       <button type="button" data-seg="place" data-v="전체">전체</button>
       <button type="button" data-seg="place" data-v="냉장">냉장</button>
@@ -72,6 +73,7 @@
       <input name="text" placeholder="살 것" autocomplete="off" enterkeyhint="done" required>
       <button class="main mag">담기</button>
     </form>
+    <div class="sug" data-sug="shop"></div>
     <div class="seg">
       <button type="button" data-seg="shopKind" data-v="food">식품</button>
       <button type="button" data-seg="shopKind" data-v="supply">생필품</button>
@@ -86,6 +88,7 @@
       <input name="text" placeholder="휴지, 세제 같은 것" autocomplete="off" enterkeyhint="done" required>
       <button class="main mag">추가</button>
     </form>
+    <div class="sug" data-sug="supply"></div>
     <ul id="l-supply" data-kind="supply"></ul>
   </section>
 
@@ -103,11 +106,7 @@
     <div class="sub"><button type="button" data-tab="cal">달력</button><button type="button" data-tab="todo">할 일</button></div>
     <div class="grid" id="grid"></div>
     <h2 id="dayTitle"></h2>
-    <form class="add" data-add="cal">
-      <input name="text" placeholder="일정" autocomplete="off" enterkeyhint="done" required>
-      <label class="time"><input name="time" type="time" aria-label="시간"><span>시간</span></label>
-      <button class="main mag">추가</button>
-    </form>
+    <button type="button" class="addbtn" id="newCal"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" class="ic"><path d="M12 5v14M5 12h14"/></svg><span>일정 추가</span></button>
     <ul id="l-cal" data-kind="cal"></ul>
     <ul id="l-caltodo" data-kind="todo"></ul>
     <h2 id="nextTitle">다가오는 일정</h2>
@@ -116,14 +115,7 @@
 
   <section data-view="todo" hidden>
     <div class="sub"><button type="button" data-tab="cal">달력</button><button type="button" data-tab="todo">할 일</button></div>
-    <form class="add" data-add="todo">
-      <input name="text" placeholder="할 일" autocomplete="off" enterkeyhint="done" required>
-      <button class="main mag">추가</button>
-    </form>
-    <div class="seg">
-      <button type="button" data-seg="tdue" data-v="today">오늘까지</button>
-      <button type="button" data-seg="tdue" data-v="later">나중에</button>
-    </div>
+    <button type="button" class="addbtn" id="newTodo"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" class="ic"><path d="M12 5v14M5 12h14"/></svg><span>할 일 추가</span></button>
     <ul id="l-todo" data-kind="todo"></ul>
   </section>
 

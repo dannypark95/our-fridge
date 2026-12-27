@@ -220,8 +220,8 @@ function rRecipes() {
 }
 
 function calRow(x, withDate) {
-  const sub = [withDate ? nice(x.date) : '', x.time, x.memo].filter(Boolean).map(esc).join(' · ');
-  return `<li data-id="${esc(x.id)}"><button type="button" class="txt" data-do="edit"><b>${esc(x.title)}</b><small class="soft">${sub}</small></button></li>`;
+  const sub = [withDate ? nice(x.date) : '', x.time, x.who, x.memo].filter(Boolean).map(esc).join(' · ');
+  return `<li data-id="${esc(x.id)}"><button type="button" class="txt" data-do="edit"><b>${esc(x.title)}</b><small class="soft">${sub}</small></button>${x.who === '같이' ? db.fam.map(f => face(f.face, 26)).join('') : faceOf(x.who, 30)}</li>`;
 }
 
 function rCal() {
@@ -611,7 +611,7 @@ function dueText(s) {
 }
 function todoRow(x) {
   const due = okDate(x.due) && !x.done ? dueText(x.due) : null;
-  const who = esc(x.who || '누구나');
+  const who = [x.who || '누구나', x.cat].filter(Boolean).map(esc).join(' · ');
   return `<li data-id="${esc(x.id)}" class="${x.done ? 'done' : ''}"><button type="button" class="chk ${x.done ? 'on' : ''} ${pulse === x.id ? 'squash' : ''}" data-do="check" aria-label="했어요"></button><button type="button" class="txt" data-do="edit"><b>${esc(x.title)}</b><small><span class="soft">${who}</span>${due ? `<span class="soft"> · </span><span class="${due[1] ? 'red' : 'soft'}">${esc(due[0])}</span>` : ''}</small></button>${x.who === '같이' ? db.fam.map(f => face(f.face, 26)).join('') : faceOf(x.who, 30)}</li>`;
 }
 function todoSort(a, b) {
@@ -628,17 +628,30 @@ function rTodo() {
     (done.length ? `<li class="head"><button type="button" id="doneToggle">한 일 ${done.length}개 ${st.showDone ? '접기' : '보기'}</button></li>` + (st.showDone ? done.slice(0, 30).map(todoRow).join('') : '') : '')) ||
     empty('할 일을 적어 보세요. 분리수거, 화분 물 주기 같은 것');
 }
+const TODO_CATS = ['집안일', '볼일', '약속', '기타'];
+// 누가 할지 고르기: 누구나, 가족 한 사람씩(그림과 함께), 같이
+function whoPick(val) {
+  const opts = [['', '누구나'], ...names().map(n => [n, n]), ['같이', '같이']];
+  const cur = opts.some(o => o[0] === val) ? val : '';
+  return '<div class="pick who">' + opts.map(([v, l]) =>
+    `<label><input type="radio" name="who" value="${esc(v)}" ${v === cur ? 'checked' : ''}><span>${faceOf(v, 24)}${esc(l)}</span></label>`).join('') + '</div>';
+}
+// it이 없으면 새로 적는 창이다. 제목만 적고 저장해도 된다
 function todoSheet(it, ev) {
-  const who = [['', '누구나'], ...names().map(n => [n, n]), ['같이', '같이']];
-  sheet(`<h2>${esc(it.title)}</h2>
-    ${field('할 일', 'title', it.title, 'required')}
-    ${pick('who', who, who.some(w => w[0] === it.who) ? it.who : '')}
+  const isNew = !it;
+  it = it || { id: crypto.randomUUID(), title: '', who: '', due: today(), cat: '', done: false, at: Date.now() };
+  sheet(`<h2>${isNew ? '할 일 추가' : esc(it.title)}</h2>
+    ${field('할 일', 'title', it.title, 'required enterkeyhint="done" placeholder="분리수거, 화분 물 주기"')}
+    ${whoPick(it.who)}
     ${field('언제까지', 'due', okDate(it.due), 'type="date"')}
     <div class="quick"><button type="button" data-days="0">오늘</button><button type="button" data-days="1">내일</button><button type="button" data-days="7">1주 뒤</button><button type="button" data-days="">없음</button></div>
-    ${ACTS()}`, ev, {
-    save: v => put('todo', { ...it, ...v }),
-    del: () => del('todo', it.id)
+    ${pick('cat', [['', '분류 없음'], ...TODO_CATS.map(c => [c, c])], TODO_CATS.includes(it.cat) ? it.cat : '')}
+    ${isNew ? '<div class="acts"><button class="main mag">추가</button><button type="button" data-act="close">닫기</button></div>' : ACTS()}`, ev, {
+    save: v => { if (v.title.trim()) put('todo', { ...it, ...v, title: v.title.trim() }); },
+    del: () => del('todo', it.id),
+    close: () => {}
   });
+  if (isNew) $('#sheet input[name=title]').focus();
 }
 
 function dayMarks() {
@@ -831,6 +844,7 @@ function shopSheet(it, ev) {
   sheet(`<h2>${esc(it.name)}</h2>
     ${field('이름', 'name', it.name, 'required')}
     ${pick('kind', [['food', '식품'], ['supply', '생필품']], it.kind === 'supply' ? 'supply' : 'food')}
+    <div class="links"><a href="https://search.shopping.naver.com/search/all?query=${encodeURIComponent(it.name)}" target="_blank" rel="noopener noreferrer">네이버 최저가</a><a href="https://www.coupang.com/np/search?q=${encodeURIComponent(it.name)}" target="_blank" rel="noopener noreferrer">쿠팡에서 찾기</a></div>
     ${ACTS()}`, ev, {
     save: v => put('shop', { ...it, ...v }),
     del: () => del('shop', it.id)
@@ -848,14 +862,19 @@ function supplySheet(it, ev) {
 }
 
 function calSheet(it, ev) {
-  sheet(`<h2>${esc(it.title)}</h2>
-    ${field('일정', 'title', it.title, 'required')}
+  const isNew = !it;
+  it = it || { id: crypto.randomUUID(), title: '', date: st.day, time: '', memo: '', who: '' };
+  sheet(`<h2>${isNew ? '일정 추가' : esc(it.title)}</h2>
+    ${field('일정', 'title', it.title, 'required enterkeyhint="done"')}
     <div class="two">${field('날짜', 'date', okDate(it.date), 'type="date" required')}${field('시간', 'time', it.time, 'type="time"')}</div>
+    ${whoPick(it.who)}
     ${field('메모', 'memo', it.memo)}
-    ${ACTS()}`, ev, {
-    save: v => put('cal', { ...it, ...v }),
-    del: () => del('cal', it.id)
+    ${isNew ? '<div class="acts"><button class="main mag">추가</button><button type="button" data-act="close">닫기</button></div>' : ACTS()}`, ev, {
+    save: v => { if (v.title.trim()) put('cal', { ...it, ...v, title: v.title.trim() }); },
+    del: () => del('cal', it.id),
+    close: () => {}
   });
+  if (isNew) $('#sheet input[name=title]').focus();
 }
 
 function lines(s) { return String(s || '').split('\n').map(x => x.trim()).filter(Boolean); }
@@ -989,6 +1008,50 @@ function noteShop(name) {
   shopT = setTimeout(flushShop, 10000);
 }
 
+/* 기본 목록: 이름, 보관 장소, 보통 며칠 가는지(0은 기한 없음). 기한은 어림값이라 눌러서 고칠 수 있다 */
+const FOODS = [
+  ['우유', '냉장', 7], ['계란', '냉장', 21], ['두부', '냉장', 5], ['요거트', '냉장', 10], ['치즈', '냉장', 30], ['버터', '냉장', 60],
+  ['김치', '냉장', 60], ['콩나물', '냉장', 3], ['숙주', '냉장', 3], ['시금치', '냉장', 4], ['상추', '냉장', 5], ['깻잎', '냉장', 5],
+  ['오이', '냉장', 7], ['애호박', '냉장', 7], ['대파', '냉장', 10], ['양파', '실온', 30], ['감자', '실온', 30], ['고구마', '실온', 30],
+  ['마늘', '냉장', 30], ['당근', '냉장', 14], ['버섯', '냉장', 5], ['토마토', '냉장', 7], ['사과', '냉장', 21], ['바나나', '실온', 5],
+  ['귤', '실온', 10], ['딸기', '냉장', 4], ['포도', '냉장', 7], ['닭고기', '냉장', 2], ['돼지고기', '냉장', 3], ['소고기', '냉장', 3],
+  ['삼겹살', '냉장', 3], ['생선', '냉장', 2], ['햄', '냉장', 14], ['소시지', '냉장', 14], ['어묵', '냉장', 7], ['만두', '냉동', 180],
+  ['냉동밥', '냉동', 60], ['아이스크림', '냉동', 180], ['식빵', '실온', 4], ['주스', '냉장', 10], ['쌀', '실온', 0], ['라면', '실온', 0],
+  ['김', '실온', 0], ['참치캔', '실온', 0], ['스팸', '실온', 0], ['두유', '실온', 0], ['생수', '실온', 0], ['맥주', '냉장', 0]
+];
+const SUPPLIES = ['휴지', '키친타월', '물티슈', '주방세제', '세탁세제', '섬유유연제', '샴푸', '린스', '바디워시', '치약', '칫솔', '비누',
+  '핸드워시', '쓰레기봉투', '음식물봉투', '지퍼백', '랩', '호일', '수세미', '고무장갑', '건전지', '마스크', '면봉', '화장솜', '생리대', '면도날'];
+// 이름에 기본 목록의 이름이 들어 있으면 그 기본값을 쓴다("서울우유 1L" -> 우유)
+function presetOf(name) {
+  name = String(name || '');
+  let best = null;
+  for (const p of FOODS) if (name.includes(p[0]) && (!best || p[0].length > best[0].length)) best = p;
+  return best;
+}
+function stockFrom(text, place) {
+  const s = splitQty(text), p = presetOf(s.name);
+  return { ...s, place: place || (p ? p[1] : '냉장'), exp: p && p[2] ? plus(p[2]) : '', memo: '' };
+}
+// 후보: 전에 넣었던 것이 먼저, 그다음 기본 목록
+function suggest(kind, text) {
+  text = text.trim();
+  if (!text) return [];
+  const supply = kind === 'supply' || (kind === 'shop' && st.shopKind === 'supply');
+  const mine = supply ? db.supply.map(x => x.name) : db.stock.map(x => x.name).concat(db.shop.filter(x => x.kind !== 'supply').map(x => x.name));
+  const all = [...new Set(mine.concat(supply ? SUPPLIES : FOODS.map(p => p[0])).map(x => String(x || '').trim()).filter(Boolean))];
+  const have = kind === 'supply' ? new Set(db.supply.map(x => x.name)) : kind === 'shop' ? new Set(db.shop.filter(x => !x.done).map(x => x.name)) : new Set();
+  const hit = all.filter(n => n !== text && !have.has(n) && n.includes(text));
+  return hit.sort((a, b) => (b.startsWith(text) - a.startsWith(text)) || a.length - b.length).slice(0, 5);
+}
+function renderSug(form) {
+  const kind = form.dataset.add, box = $(`[data-sug="${kind}"]`);
+  if (!box) return;
+  box.innerHTML = suggest(kind, form.text.value).map(n => {
+    const p = kind === 'stock' ? presetOf(n) : null;
+    return `<button type="button" data-fill="${esc(n)}" data-form="${kind}">${esc(n)}${p && p[2] ? `<small>${p[1]} ${p[2]}일</small>` : ''}</button>`;
+  }).join('');
+}
+
 function splitQty(s) {
   s = s.trim();
   const m = s.match(/^(.*\S)\s+(\d\S*)$/);
@@ -996,7 +1059,7 @@ function splitQty(s) {
 }
 
 const ADD = {
-  stock: f => ({ ...splitQty(f.text.value), place: st.place === '전체' ? '냉장' : st.place, exp: '', memo: '' }),
+  stock: f => stockFrom(f.text.value, st.place === '전체' ? '' : st.place),
   shop: f => ({ name: f.text.value.trim(), kind: st.shopKind, done: false, at: Date.now() }),
   supply: f => ({ name: f.text.value.trim(), st: 'ok', memo: '' }),
   cal: f => ({ title: f.text.value.trim(), date: st.day, time: f.time.value, memo: '' }),
@@ -1009,21 +1072,31 @@ const ADD = {
   }
 };
 
-function tidy() {
-  undoable('정리했어요', () => {
-    const done = db.shop.filter(x => x.done);
-    let moved = 0;
-    for (const x of done) {
-      if (x.kind === 'supply') {
-        const s = db.supply.find(y => y.name === x.name);
-        if (s) put('supply', { ...s, st: 'ok' });
-      } else {
-        put('stock', { id: crypto.randomUUID(), ...splitQty(String(x.name || '')), place: '냉장', exp: '', memo: '' });
-        moved++;
+// 산 것 정리: 식품은 냉장고로(기본 보관 장소와 기한), 생필품은 넉넉함으로. 쓴 돈을 적으면 가계부에 장보기로 들어간다
+function tidy(ev) {
+  const n = db.shop.filter(x => x.done).length;
+  if (!n) return;
+  sheet(`<h2>산 것 ${n}개 정리</h2>
+    ${field('얼마 썼나요', 'amt', '', 'inputmode="numeric" placeholder="적으면 가계부에 들어가요"')}
+    ${db.pot.length ? pick('pot', db.pot.map(p => [p.id, p.name]), st.pot) : ''}
+    <div class="acts"><button class="main mag">정리하기</button><button type="button" data-act="close">닫기</button></div>`, ev, {
+    save: v => undoable('정리했어요', () => {
+      let moved = 0;
+      for (const x of db.shop.filter(y => y.done)) {
+        if (x.kind === 'supply') {
+          const s = db.supply.find(y => y.name === x.name);
+          if (s) put('supply', { ...s, st: 'ok' });
+        } else {
+          put('stock', { id: crypto.randomUUID(), ...stockFrom(String(x.name || '')) });
+          moved++;
+        }
+        del('shop', x.id);
       }
-      del('shop', x.id);
-    }
-    return moved ? moved + '가지를 냉장고에 넣었어요' : '';
+      const amt = (parseMoney(String(v.amt || '')) || {}).amt || 0;
+      if (amt) put('money', { id: crypto.randomUUID(), type: 'out', amt, memo: '장보기', cat: '장보기', date: today(), pot: v.pot || '', who: me(), at: Date.now() });
+      return [moved ? moved + '가지를 냉장고에 넣었어요' : '', amt ? won(amt) + ' 적었어요' : ''].filter(Boolean).join(', ');
+    }),
+    close: () => {}
   });
 }
 
@@ -1069,6 +1142,13 @@ function wire() {
     }
     if ((b = q('[data-rule]'))) { const r = db.rule.find(x => x.id === b.dataset.rule); return r && ruleSheet(r, e); }
     if (q('#pushBtn')) return togglePush();
+    if ((b = q('[data-fill]'))) {
+      const f = $(`form[data-add="${b.dataset.form}"]`);
+      f.text.value = b.dataset.fill;
+      return f.requestSubmit();
+    }
+    if (q('#newTodo')) return todoSheet(null, e);
+    if (q('#newCal')) return calSheet(null, e);
     if (q('#newRule')) return ruleSheet(null, e);
     if (q('#csvBtn')) return $('#csvFile').click();
     if (q('#newPot')) return potSheet(null, e);
@@ -1082,7 +1162,7 @@ function wire() {
       return render();
     }
     if (q('#newRecipe')) return recipeForm(null, e);
-    if (q('#tidy')) return tidy();
+    if (q('#tidy')) return tidy(e);
     if (q('#out')) return signOut();
     if (q('#qBtn')) {
       const on = $('#search').classList.toggle('on');
@@ -1100,6 +1180,8 @@ function wire() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
   document.addEventListener('input', e => {
+    const af = e.target.name === 'text' && e.target.closest('form.add');
+    if (af) renderSug(af);
     const l = e.target.type === 'time' && e.target.closest('.time');
     if (l) l.classList.toggle('has', !!e.target.value);
     const dt = e.target.type === 'date' && e.target.closest('.date');
@@ -1141,6 +1223,7 @@ function wire() {
     put(kind, { id: crypto.randomUUID(), ...it });
     if (kind === 'shop') noteShop(it.name);
     f.reset();
+    renderSug(f);
     $$('.time', f).forEach(l => l.classList.remove('has'));
     f.text.focus();
   });
