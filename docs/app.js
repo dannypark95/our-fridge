@@ -1035,17 +1035,20 @@ function stockFrom(text, place) {
 // 후보: 전에 넣었던 것이 먼저, 그다음 기본 목록
 function suggest(kind, text) {
   text = text.trim();
-  if (!text) return [];
   const supply = kind === 'supply' || (kind === 'shop' && st.shopKind === 'supply');
   const mine = supply ? db.supply.map(x => x.name) : db.stock.map(x => x.name).concat(db.shop.filter(x => x.kind !== 'supply').map(x => x.name));
   const all = [...new Set(mine.concat(supply ? SUPPLIES : FOODS.map(p => p[0])).map(x => String(x || '').trim()).filter(Boolean))];
   const have = kind === 'supply' ? new Set(db.supply.map(x => x.name)) : kind === 'shop' ? new Set(db.shop.filter(x => !x.done).map(x => x.name)) : new Set();
+  // 아직 아무것도 안 쳤으면 자주 쓰는 것부터 보여 준다(전에 넣은 것, 그다음 기본 목록 순서)
+  if (!text) return all.filter(n => !have.has(n)).slice(0, 10);
   const hit = all.filter(n => n !== text && !have.has(n) && n.includes(text));
-  return hit.sort((a, b) => (b.startsWith(text) - a.startsWith(text)) || a.length - b.length).slice(0, 5);
+  return hit.sort((a, b) => (b.startsWith(text) - a.startsWith(text)) || a.length - b.length).slice(0, 6);
 }
 function renderSug(form) {
   const kind = form.dataset.add, box = $(`[data-sug="${kind}"]`);
   if (!box) return;
+  // 입력칸을 누르고 있거나 글자를 쳤을 때만 보여 준다
+  if (document.activeElement !== form.text && !form.text.value.trim()) { box.innerHTML = ''; return; }
   box.innerHTML = suggest(kind, form.text.value).map(n => {
     const p = kind === 'stock' ? presetOf(n) : null;
     return `<button type="button" data-fill="${esc(n)}" data-form="${kind}">${esc(n)}${p && p[2] ? `<small>${p[1]} ${p[2]}일</small>` : ''}</button>`;
@@ -1217,6 +1220,16 @@ function wire() {
     vv.addEventListener('scroll', fit);
     fit();
   }
+  // 입력칸을 누르면 바로 후보가 뜬다. 다른 곳을 누르면 잠시 뒤 사라진다(후보를 누를 틈을 둔다)
+  document.addEventListener('focusin', e => {
+    const f = e.target.name === 'text' && e.target.closest('form.add');
+    if (f) renderSug(f);
+  });
+  document.addEventListener('focusout', e => {
+    const f = e.target.name === 'text' && e.target.closest('form.add');
+    if (f) setTimeout(() => renderSug(f), 300);
+  });
+
   $('#sheet').addEventListener('focusin', e => {
     if (e.target.matches('input, textarea')) setTimeout(() => e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350);
   });
