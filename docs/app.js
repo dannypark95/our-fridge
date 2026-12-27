@@ -732,7 +732,17 @@ function hold(b, fn) {
   b.addEventListener('contextmenu', e => e.preventDefault());
 }
 
+// 날짜는 휴대폰 기본 표시("Dec 30, 2026") 대신 한글로 보여 준다. 기본 날짜 칸은 투명하게 위에 겹쳐 두어 누르면 달력이 뜬다
+function dateText(v) {
+  if (!okDate(v)) return '';
+  const d = parse(v);
+  return (d.getFullYear() === new Date().getFullYear() ? '' : d.getFullYear() + '년 ') + nice(v);
+}
 function field(label, name, val, attr = '') {
+  if (attr.includes('type="date"')) {
+    const t = dateText(val);
+    return `<label>${label}<span class="date"><span class="dv ${t ? '' : 'soft'}">${t || '날짜 없음'}</span><input name="${name}" value="${esc(val)}" ${attr}></span></label>`;
+  }
   return `<label>${label}<input name="${name}" value="${esc(val)}" ${attr}></label>`;
 }
 function pick(name, opts, val) {
@@ -1029,6 +1039,12 @@ function wire() {
   document.addEventListener('input', e => {
     const l = e.target.type === 'time' && e.target.closest('.time');
     if (l) l.classList.toggle('has', !!e.target.value);
+    const dt = e.target.type === 'date' && e.target.closest('.date');
+    if (dt) {
+      const t = dateText(e.target.value), dv = dt.querySelector('.dv');
+      dv.textContent = t || '날짜 없음';
+      dv.classList.toggle('soft', !t);
+    }
   });
 
   // 옆으로 밀기: 달력과 가계부는 달을 넘기고, 살림은 옆 화면으로 간다
@@ -1067,7 +1083,9 @@ function wire() {
   $('#dim').addEventListener('click', e => {
     if (e.target.id === 'dim') return closeSheet();
     const d = e.target.closest('[data-days]');
-    if (d) { $('#sheet input[type=date]').value = d.dataset.days ? plus(Number(d.dataset.days)) : ''; return; }
+    if (d) { const inp = $('#sheet input[type=date]');
+      inp.value = d.dataset.days ? plus(Number(d.dataset.days)) : '';
+      inp.dispatchEvent(new Event('input', { bubbles: true })); return; }
     const a = e.target.closest('[data-act]');
     if (a && cur && cur[a.dataset.act](values()) !== false) closeSheet();
   });
