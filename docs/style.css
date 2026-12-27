@@ -280,6 +280,31 @@ li.sw.anim > .swipe { transition: transform .22s cubic-bezier(.2, .9, .3, 1); }
 
 .hap { position: fixed; left: -99px; top: 0; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
 
+/* 화면을 바꾸면 안의 묶음들이 차례로 올라온다 */
+[data-view].enter > * { animation: arrive .34s cubic-bezier(.2, .9, .3, 1) both; }
+[data-view].enter > :nth-child(2) { animation-delay: .04s; }
+[data-view].enter > :nth-child(3) { animation-delay: .08s; }
+[data-view].enter > :nth-child(n+4) { animation-delay: .12s; }
+
+/* 빈 화면의 그림 */
+li.none.art { flex-direction: column; align-items: center; gap: 12px; padding: 30px 0 24px; text-align: center; opacity: 1; }
+li.none.art > span:last-child { opacity: var(--soft); }
+.big { width: 56px; height: 56px; }
+.bob { animation: bob 2.6s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-7px); } }
+.wig { animation: wig 2.8s ease-in-out infinite; transform-origin: 50% 90%; }
+@keyframes wig { 25% { transform: rotate(-7deg); } 75% { transform: rotate(7deg); } }
+.flip { animation: flip 3.2s ease-in-out infinite; }
+@keyframes flip { 0%, 40% { transform: rotateY(0); } 60%, 100% { transform: rotateY(360deg); } }
+.beat { animation: beat 1.6s ease-in-out infinite; }
+@keyframes beat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.18); } 30% { transform: scale(1); } 45% { transform: scale(1.12); } }
+.hops { display: flex; gap: 10px; }
+.hops .face { animation: hop 2.4s ease-in-out infinite; }
+.hops .face:nth-child(2) { animation-delay: .22s; }
+.hops .face:nth-child(3) { animation-delay: .44s; }
+.hops .face:nth-child(4) { animation-delay: .66s; }
+@keyframes hop { 0%, 55%, 100% { transform: none; } 18% { transform: translateY(-14px) rotate(-14deg); } 36% { transform: translateY(0) rotate(10deg); } 46% { transform: translateY(-4px) rotate(0); } }
+
 /* 옆으로 밀어 넘기기 */
 .sl { animation: sl .22s ease-out; }
 .sr { animation: sr .22s ease-out; }

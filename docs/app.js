@@ -179,7 +179,21 @@ function signOut() {
 
 /* 그리기 */
 function match(s) { return !st.q || String(s || '').toLowerCase().includes(st.q.toLowerCase()); }
-function empty(msg) { return `<li class="none">${st.q ? '찾는 게 없어요' : msg}</li>`; }
+// 빈 화면에는 직접 그린 그림이 작게 움직인다. 할 일을 다 했을 때는 가족 얼굴이 폴짝거린다
+function art(kind) {
+  const big = (key, cls) => IC[key].replace('class="ic"', `class="ic big ${cls}"`).replace('width="22" height="22"', 'width="56" height="56"');
+  if (kind === 'todo') return db.fam.length ? `<span class="hops">${db.fam.map(f => face(f.face, 46)).join('')}</span>` : big('todo', 'bob');
+  if (kind === 'shop') return big('shop', 'wig');
+  if (kind === 'stock') return big('stock', 'bob');
+  if (kind === 'supply') return big('supply', 'wig');
+  if (kind === 'money') return big('money', 'flip');
+  if (kind === 'recipes') return '<span class="heart on beat"></span>';
+  return '';
+}
+function empty(msg, kind) {
+  if (st.q) return '<li class="none">찾는 게 없어요</li>';
+  return `<li class="none art">${kind ? art(kind) : ''}<span>${msg}</span></li>`;
+}
 function urgent() { return db.stock.filter(x => okDate(x.exp) && dday(x.exp) <= 3); }
 
 function expText(s) {
@@ -201,7 +215,7 @@ function rStock() {
     const rest = [e && !e[1] ? e[0] : '', st.place === '전체' ? x.place : '', x.memo].filter(Boolean).map(esc).join(' · ');
     const hot = e && e[1] ? `<span class="red">${esc(e[0])}</span>${rest ? '<span class="soft"> · </span>' : ''}` : '';
     return `<li data-id="${esc(x.id)}"><button type="button" class="txt" data-do="edit"><b>${esc(x.name)}</b><small>${hot}${rest ? `<span class="soft">${rest}</span>` : ''}</small></button><span class="qty">${esc(x.qty)}</span></li>`;
-  }).join('') || empty('비어 있어요. 위에 이름을 적고 넣어 보세요');
+  }).join('') || empty('아직 없어요. 아래 + 를 눌러 넣어 보세요', 'stock');
 }
 
 // 살 것은 어디서 살지(가게)로 묶는다. 가게도 고정 목록이 아니다: 기본 다섯 곳에 더해, 항목에 적힌 이름이 곧 가게가 된다
@@ -217,7 +231,7 @@ function rShop() {
   const shown = groups.filter(g => g[1].length);
   // 가게를 하나도 안 정했으면 머리글 없이 한 묶음으로 보여 준다
   if (shown.length === 1 && shown[0][0] === '어디서든') return shown[0][1].map(row).join('');
-  return shown.map(([s, items]) => `<li class="head">${esc(s)}</li>` + items.map(row).join('')).join('') || empty('살 것이 없어요');
+  return shown.map(([s, items]) => `<li class="head">${esc(s)}</li>` + items.map(row).join('')).join('') || empty('살 것이 없어요', 'shop');
 }
 
 const ST = { ok: '충분', low: '조금 남음', none: '없음' };
@@ -237,7 +251,7 @@ function rSupply() {
   return supplyCats().map(c => {
     const items = a.filter(x => supplyCat(x) === c);
     return items.length ? `<li class="head">${esc(c)}</li>` + items.map(row).join('') : '';
-  }).join('') || empty('휴지, 세제처럼 떨어지면 곤란한 것을 적어 두세요');
+  }).join('') || empty('휴지, 세제처럼 떨어지면 곤란한 것을 적어 두세요', 'supply');
 }
 
 function rRecipes() {
@@ -246,7 +260,7 @@ function rRecipes() {
   return a.map(x => {
     const sub = [x.cat, x.min ? x.min + '분' : ''].filter(Boolean).map(esc).join(' · ');
     return `<li data-id="${esc(x.id)}"><button type="button" class="txt" data-do="view"><b>${esc(x.title)}</b><small class="soft">${sub}</small></button><button type="button" class="heart ${x.fav ? 'on' : ''} ${pulse === x.id ? 'fill' : ''}" data-do="fav" aria-label="좋아하는 것" aria-pressed="${!!x.fav}"></button></li>`;
-  }).join('') || empty(st.fav === 'fav' ? '하트를 눌러 모아 보세요' : '자주 해 먹는 것부터 적어 보세요');
+  }).join('') || empty(st.fav === 'fav' ? '하트를 눌러 모아 보세요' : '자주 해 먹는 것부터 적어 보세요', 'recipes');
 }
 
 function calRow(x, withDate) {
@@ -514,7 +528,7 @@ function rMoney() {
     const d = parse(x.date);
     const sub = [`${d.getMonth() + 1}월 ${d.getDate()}일`, x.type === 'in' ? '수입' : x.cat, pots[x.pot], x.who].filter(Boolean).map(esc).join(' · ');
     return `<li data-id="${esc(x.id)}"><button type="button" class="txt" data-do="edit"><b>${esc(x.memo || x.cat || '수입')}</b><small class="soft">${sub}</small></button><span class="qty">${x.type === 'in' ? '+' : ''}${won(x.amt)}</span></li>`;
-  }).join('') || empty('아직 적은 게 없어요. 위에 "점심 12000"처럼 적어 보세요');
+  }).join('') || empty('이번 달에 적은 게 없어요', 'money');
 }
 
 function moneySheet(it, ev) {
@@ -573,7 +587,37 @@ function meSheet(ev) {
 }
 
 const SK = '<li class="sk"></li>'.repeat(4);
+// 움직임: 줄이 자리를 옮기면 미끄러져 가고, 새 줄은 내려앉고, 제목이 바뀌면 넘어간다.
+// 움직임 줄이기를 켠 휴대폰에서는 하지 않는다
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let lastTab = '';
+function rowsNow() {
+  const m = new Map();
+  $$(`[data-view="${st.tab}"] li[data-id]`).forEach(li => m.set((li.parentNode.id || 'home') + '|' + li.dataset.id, li));
+  return m;
+}
 function render() {
+  const moving = !calm.matches && loaded && lastTab === st.tab && document.body.animate;
+  const before = new Map();
+  if (moving) rowsNow().forEach((li, k) => before.set(k, li.getBoundingClientRect().top));
+  const oldTitle = $('#title').textContent;
+  draw();
+  if (moving) {
+    rowsNow().forEach((li, k) => {
+      const top = li.getBoundingClientRect().top;
+      if (before.has(k)) {
+        const d = before.get(k) - top;
+        if (Math.abs(d) > 2) li.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 340, easing: 'cubic-bezier(.2,.9,.3,1)' });
+      } else if (before.size || arrived) {
+        li.animate([{ opacity: 0, transform: 'translateY(-10px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.9,.3,1)' });
+      }
+    });
+    if (oldTitle && oldTitle !== $('#title').textContent)
+      $('#title').animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
+  }
+  lastTab = st.tab;
+}
+function draw() {
   if (!db.pot.some(p => p.id === st.pot)) st.pot = db.pot[0] ? db.pot[0].id : '';
   $('#me').innerHTML = (faceOf(me(), 56) || '') + `<span>${me() ? esc(me()) : '이름과 그림 정하기'}</span>`;
   $('#fam').innerHTML = db.fam.filter(f => f.name !== me()).map(f => `<span class="mem">${face(f.face, 40)}<span>${esc(f.name)}</span></span>`).join('');
@@ -613,6 +657,8 @@ function setTab(t) {
   $('#glide').style.transform = `translateX(${GROUPS.indexOf(g) * 100}%)`;
   window.scrollTo(0, 0);
   render();
+  const secEl = $(`[data-view="${t}"]`);
+  secEl.classList.remove('enter'); void secEl.offsetWidth; secEl.classList.add('enter');
 }
 
 /* 가족과 프로필 그림. 그림은 직접 그린 것만 쓴다(기본 이모지 아님) */
@@ -668,10 +714,12 @@ function rTodo() {
   const open = db.todo.filter(x => !x.done).sort(todoSort);
   const now = open.filter(x => okDate(x.due) && x.due <= t), later = open.filter(x => !(okDate(x.due) && x.due <= t));
   const done = db.todo.filter(x => x.done).sort((a, b) => (b.at || 0) - (a.at || 0));
-  return ((now.length ? '<li class="head">오늘까지</li>' + now.map(todoRow).join('') : '') +
+  // 남은 할 일이 없으면 가족 얼굴이 폴짝거리며 알려 준다
+  const cheer = !open.length && done.length ? `<li class="none art">${art('todo')}<span>오늘은 여기까지. 수고했어요</span></li>` : '';
+  return (cheer + (now.length ? '<li class="head">오늘까지</li>' + now.map(todoRow).join('') : '') +
     (later.length ? '<li class="head">나중에</li>' + later.map(todoRow).join('') : '') +
     (done.length ? `<li class="head"><button type="button" id="doneToggle">한 일 ${done.length}개 ${st.showDone ? '접기' : '보기'}</button></li>` + (st.showDone ? done.slice(0, 30).map(todoRow).join('') : '') : '')) ||
-    empty('할 일을 적어 보세요. 분리수거, 화분 물 주기 같은 것');
+    empty(db.todo.length ? '오늘은 여기까지. 수고했어요' : '할 일을 적어 보세요. 분리수거, 화분 물 주기 같은 것', 'todo');
 }
 const TODO_CATS = ['집안일', '볼일', '약속', '기타'];
 // 누가 할지 고르기: 가족 한 사람씩(그림과 함께) 또는 같이. 가족 이름이 아직 없으면 묻지 않는다
