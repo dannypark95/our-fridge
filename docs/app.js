@@ -314,8 +314,9 @@ function ruleDone(r, ym) { return db.money.some(x => x.rule === r.id && inMonth(
 function payRule(r, ym) {
   if (ruleDone(r, ym)) return;
   const type = r.type === 'in' ? 'in' : 'out';
-  put('money', { id: crypto.randomUUID(), type, amt: Number(r.amt) || 0, memo: r.name, cat: type === 'in' ? '' : guessCat(r.name), date: ruleDate(r, ym), pot: r.pot || '', who: me(), rule: r.id, at: Date.now() });
-  toast('가계부에 적었어요');
+  undoable('가계부에 적었어요', () => {
+    put('money', { id: crypto.randomUUID(), type, amt: Number(r.amt) || 0, memo: r.name, cat: type === 'in' ? '' : guessCat(r.name), date: ruleDate(r, ym), pot: r.pot || '', who: me(), rule: r.id, at: Date.now() });
+  });
 }
 function ruleRow(r, ym, tag) {
   const act = ruleDone(r, ym) ? '<span class="soft">적음</span>' : `<button type="button" class="link" data-pay="${esc(r.id)}" data-ym="${ym[0]}-${ym[1]}">적기</button>`;
@@ -524,9 +525,6 @@ function render() {
   if (!db.pot.some(p => p.id === st.pot)) st.pot = db.pot[0] ? db.pot[0].id : '';
   $('#potSeg').innerHTML = db.pot.length > 1 ? db.pot.map(p => `<button type="button" data-seg="pot" data-v="${esc(p.id)}">${esc(p.name)}</button>`).join('') : '';
   $('#me').textContent = me() ? me() + '의 휴대폰' : '이 휴대폰 이름 정하기';
-  const ns = names();
-  if (st.twho && !ns.includes(st.twho) && st.twho !== '같이') st.twho = '';
-  $('#whoSeg').innerHTML = ns.length ? [['', '누구나'], ...ns.map(n => [n, n]), ['같이', '같이']].map(([v, l]) => `<button type="button" data-seg="twho" data-v="${esc(v)}">${esc(l)}</button>`).join('') : '';
   $$('[data-seg]').forEach(b => b.classList.toggle('on', st[b.dataset.seg] === b.dataset.v));
   const lists = { stock: rStock, shop: rShop, supply: rSupply, recipes: rRecipes, money: rMoney, todo: rTodo };
   for (const k in lists) $('#l-' + k).innerHTML = loaded ? lists[k]() : SK;
@@ -552,6 +550,7 @@ function setTab(t) {
   st.tab = t; st.sub[g] = t; st.q = '';
   $('#q').value = ''; $('#search').classList.remove('on');
   $('#search').hidden = t === 'home' || t === 'set' || t === 'cal' || t === 'todo' || t === 'money';
+  $('#monthNav').hidden = !(t === 'cal' || t === 'money');
   if (t === 'set') refreshPush();
   $$('[data-view]').forEach(s => { s.hidden = s.dataset.view !== t; });
   $$('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
@@ -694,12 +693,33 @@ function swipe(dir, onGrid) {
 }
 
 let toastT;
-function toast(msg) {
+// 되돌릴 수 있는 일에는 "되돌리기"를 붙여 5초 동안 띄운다
+function toast(msg, undo) {
   const el = $('#toast');
   el.textContent = msg;
+  if (undo) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = '되돌리기';
+    b.onclick = () => { el.classList.remove('on'); undo(); };
+    el.append(b);
+  }
+  el.classList.toggle('act', !!undo);
   el.classList.add('on');
   clearTimeout(toastT);
-  toastT = setTimeout(() => el.classList.remove('on'), 2200);
+  toastT = setTimeout(() => el.classList.remove('on'), undo ? 5000 : 2200);
+}
+// fn을 하기 전 모습을 기억해 두었다가, 되돌리기를 누르면 달라진 것만 원래대로 돌린다
+function undoable(msg, fn) {
+  const before = JSON.parse(JSON.stringify(db));
+  const said = fn();
+  toast(said || msg, () => {
+    for (const k in before) {
+      const now = new Map(db[k].map(x => [x.id, x])), old = new Map(before[k].map(x => [x.id, x]));
+      for (const [id, x] of old) if (!now.has(id) || JSON.stringify(now.get(id)) !== JSON.stringify(x)) put(k, x);
+      for (const id of now.keys()) if (!old.has(id)) del(k, id);
+    }
+  });
 }
 
 /* 창: 누른 자리에서 열린다 */
@@ -717,7 +737,7 @@ function sheet(html, ev, handlers, quiet) {
     s.classList.remove('open'); void s.offsetWidth; s.classList.add('open');
     s.scrollTop = 0;
   }
-  $$('[data-hold]', s).forEach(b => hold(b, () => { handlers[b.dataset.hold](); closeSheet(); }));
+  $$('[data-hold]', s).forEach(b => hold(b, () => { undoable('지웠어요', () => { handlers[b.dataset.hold](); }); closeSheet(); }));
 }
 function closeSheet() { $('#dim').hidden = true; $('#sheet').innerHTML = ''; cur = null; }
 function values() { return Object.fromEntries(new FormData($('#sheet'))); }
@@ -852,7 +872,9 @@ function recipeForm(r, ev) {
 const DO = {
   edit(kind, it, e) { ({ stock: stockSheet, shop: shopSheet, supply: supplySheet, cal: calSheet, money: moneySheet, todo: todoSheet })[kind](it, e); },
   view(kind, it, e) { recipeSheet(it, e); },
-  check(kind, it) { pulse = it.id; put(kind, { ...it, done: !it.done }); },
+  check(kind, it) {
+    undoable(it.done ? '다시 남겨 뒀어요' : kind === 'shop' ? '샀어요' : '했어요', () => { pulse = it.id; put(kind, { ...it, done: !it.done }); });
+  },
   fav(kind, it) { if (!it.fav) pulse = it.id; put('recipes', { ...it, fav: !it.fav }); },
   cycle(kind, it) {
     const next = { ok: 'low', low: 'none', none: 'ok' }[it.st] || 'low';
@@ -945,7 +967,7 @@ const ADD = {
   shop: f => ({ name: f.text.value.trim(), kind: st.shopKind, done: false, at: Date.now() }),
   supply: f => ({ name: f.text.value.trim(), st: 'ok', memo: '' }),
   cal: f => ({ title: f.text.value.trim(), date: st.day, time: f.time.value, memo: '' }),
-  todo: f => ({ title: f.text.value.trim(), who: st.twho, due: st.tdue === 'today' ? today() : '', done: false, at: Date.now() }),
+  todo: f => ({ title: f.text.value.trim(), who: '', due: st.tdue === 'today' ? today() : '', done: false, at: Date.now() }),
   money: f => {
     const p = parseMoney(f.text.value);
     if (!p) { toast('금액도 같이 적어 주세요'); return null; }
@@ -955,19 +977,21 @@ const ADD = {
 };
 
 function tidy() {
-  const done = db.shop.filter(x => x.done);
-  let moved = 0;
-  for (const x of done) {
-    if (x.kind === 'supply') {
-      const s = db.supply.find(y => y.name === x.name);
-      if (s) put('supply', { ...s, st: 'ok' });
-    } else {
-      put('stock', { id: crypto.randomUUID(), ...splitQty(String(x.name || '')), place: '냉장', exp: '', memo: '' });
-      moved++;
+  undoable('정리했어요', () => {
+    const done = db.shop.filter(x => x.done);
+    let moved = 0;
+    for (const x of done) {
+      if (x.kind === 'supply') {
+        const s = db.supply.find(y => y.name === x.name);
+        if (s) put('supply', { ...s, st: 'ok' });
+      } else {
+        put('stock', { id: crypto.randomUUID(), ...splitQty(String(x.name || '')), place: '냉장', exp: '', memo: '' });
+        moved++;
+      }
+      del('shop', x.id);
     }
-    del('shop', x.id);
-  }
-  toast(moved ? `${moved}가지를 냉장고에 넣었어요` : '정리했어요');
+    return moved ? moved + '가지를 냉장고에 넣었어요' : '';
+  });
 }
 
 function wire() {
@@ -994,6 +1018,12 @@ function wire() {
       return st.tab === 'cal' ? render() : setTab('cal');
     }
     if (q('#doneToggle')) { st.showDone = !st.showDone; return render(); }
+    if ((b = q('[data-step]'))) return swipe(Number(b.dataset.step), true);
+    if (q('#title') && (st.tab === 'cal' || st.tab === 'money')) {
+      const d = new Date();
+      st.ym = [d.getFullYear(), d.getMonth()]; st.mm = st.ym.slice(); st.day = today();
+      return render();
+    }
     if ((b = q('[data-mm]'))) {
       const k = Number(b.dataset.mm), d = k ? new Date(st.mm[0], st.mm[1] + k, 1) : new Date();
       st.mm = [d.getFullYear(), d.getMonth()];

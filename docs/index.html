@@ -34,6 +34,10 @@
 <div id="app" hidden>
   <header>
     <h1 id="title"></h1>
+    <div id="monthNav" hidden>
+      <button type="button" data-step="-1" aria-label="이전 달"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <button type="button" data-step="1" aria-label="다음 달"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div>
     <div class="search" id="search">
       <input id="q" type="search" placeholder="찾기" aria-label="찾기">
       <button id="qBtn" type="button" aria-label="찾기">
@@ -97,11 +101,6 @@
 
   <section data-view="cal" hidden>
     <div class="sub"><button type="button" data-tab="cal">달력</button><button type="button" data-tab="todo">할 일</button></div>
-    <div class="seg">
-      <button type="button" data-m="-1">지난달</button>
-      <button type="button" data-m="0">오늘</button>
-      <button type="button" data-m="1">다음달</button>
-    </div>
     <div class="grid" id="grid"></div>
     <h2 id="dayTitle"></h2>
     <form class="add" data-add="cal">
@@ -125,25 +124,15 @@
       <button type="button" data-seg="tdue" data-v="today">오늘까지</button>
       <button type="button" data-seg="tdue" data-v="later">나중에</button>
     </div>
-    <div class="seg" id="whoSeg"></div>
     <ul id="l-todo" data-kind="todo"></ul>
   </section>
 
   <section data-view="money" hidden>
     <form class="add" data-add="money">
-      <input name="text" placeholder="점심 12000" autocomplete="off" enterkeyhint="done" required>
+      <input name="text" placeholder="점심 12000, 수입은 +300만" autocomplete="off" enterkeyhint="done" required>
       <button class="main mag">적기</button>
     </form>
-    <div class="seg">
-      <button type="button" data-seg="mtype" data-v="out">지출</button>
-      <button type="button" data-seg="mtype" data-v="in">수입</button>
-    </div>
     <div class="seg" id="potSeg"></div>
-    <div class="seg">
-      <button type="button" data-mm="-1">지난달</button>
-      <button type="button" data-mm="0">이번 달</button>
-      <button type="button" data-mm="1">다음달</button>
-    </div>
     <div id="dash"></div>
     <ul id="l-money" data-kind="money"></ul>
     <div class="seg">
