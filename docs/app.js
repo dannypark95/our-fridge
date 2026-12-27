@@ -9,7 +9,11 @@ function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-const TABS = ['stock', 'shop', 'supply', 'recipes', 'cal', 'money'];
+const TABS = ['home', 'stock', 'recipes', 'shop', 'supply', 'cal', 'money'];
+// 아래 탭 다섯 개. 부엌과 장보기는 안에서 두 화면을 오간다
+const NAV = { home: ['home'], kitchen: ['stock', 'recipes'], shop: ['shop', 'supply'], cal: ['cal'], money: ['money'] };
+const GROUPS = Object.keys(NAV);
+const groupOf = t => GROUPS.find(g => NAV[g].includes(t));
 const WD = '일월화수목금토';
 const blank = () => ({ stock: [], shop: [], supply: [], recipes: [], cal: [], money: [], pot: [] });
 
@@ -18,7 +22,7 @@ let sess = null;
 try { sess = JSON.parse(localStorage.getItem('fridge.s')); } catch {}
 let rev = null, pending = 0, loaded = false, pulse = null, refreshing = null, arrived = false;
 
-const st = { tab: 'stock', place: '전체', shopKind: 'food', fav: 'all', q: '', day: today(), ym: null, mm: null, mtype: 'out', pot: '' };
+const st = { tab: 'home', sub: {}, place: '전체', shopKind: 'food', fav: 'all', q: '', day: today(), ym: null, mm: null, mtype: 'out', pot: '' };
 
 /* 날짜 */
 function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
@@ -202,12 +206,12 @@ function title() {
   const left = db.shop.filter(x => !x.done).length;
   const low = db.supply.filter(x => x.st === 'low' || x.st === 'none').length;
   const u = urgent().length;
-  $('#n-stock').textContent = u || '';
+  $('#n-kitchen').textContent = u || '';
   $('#n-shop').textContent = left || '';
-  $('#n-supply').textContent = low || '';
   $('#n-cal').textContent = db.cal.filter(x => x.date === today()).length || '';
   if (!loaded) return '우리집 냉장고';
   switch (st.tab) {
+    case 'home': return nice(today());
     case 'stock': return u ? `빨리 먹을 것 ${u}개` : db.stock.length ? `냉장고에 ${db.stock.length}가지` : '냉장고가 비었어요';
     case 'shop': return left ? `살 것 ${left}개` : '살 것 없음';
     case 'supply': return low ? `떨어져 가는 것 ${low}개` : '생필품 넉넉해요';
@@ -341,6 +345,7 @@ function render() {
   const lists = { stock: rStock, shop: rShop, supply: rSupply, recipes: rRecipes, money: rMoney };
   for (const k in lists) $('#l-' + k).innerHTML = loaded ? lists[k]() : SK;
   rCal();
+  $('#home').innerHTML = rHome();
   $('#tidy').hidden = !db.shop.some(x => x.done);
   $('#title').textContent = title();
   if (loaded && !arrived) {
@@ -352,16 +357,54 @@ function render() {
 }
 
 function setTab(t) {
-  if (!TABS.includes(t)) t = 'stock';
-  st.tab = t; st.q = '';
+  if (!TABS.includes(t)) t = 'home';
+  const g = groupOf(t);
+  st.tab = t; st.sub[g] = t; st.q = '';
   $('#q').value = ''; $('#search').classList.remove('on');
-  $('#search').hidden = t === 'cal' || t === 'money';
+  $('#search').hidden = t === 'home' || t === 'cal' || t === 'money';
   $$('[data-view]').forEach(s => { s.hidden = s.dataset.view !== t; });
   $$('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-  $('#glide').style.transform = `translateX(${TABS.indexOf(t) * 100}%)`;
-  try { localStorage.setItem('fridge.tab', t); } catch {}
+  $$('[data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === g));
+  $('#glide').style.transform = `translateX(${GROUPS.indexOf(g) * 100}%)`;
   window.scrollTo(0, 0);
   render();
+}
+
+/* 오늘: 열자마자 챙길 것만 보여 준다. 누르면 그 화면으로 간다 */
+function rHome() {
+  if (!loaded) return '<ul>' + SK + '</ul>';
+  const t = today(), now = new Date();
+  const line = (a, b, red) => `<span class="row"><span>${esc(a)}</span><span class="${red ? 'red' : 'soft'}">${esc(b || '')}</span></span>`;
+  const block = (tab, head, body) => `<button type="button" class="blk" data-tab="${tab}"><span class="h">${esc(head)}</span>${body}</button>`;
+  const out = [];
+
+  const u = urgent().sort((a, b) => a.exp < b.exp ? -1 : 1);
+  if (u.length) out.push(block('stock', `빨리 먹을 것 ${u.length}개`,
+    u.slice(0, 4).map(x => line(x.name, expText(x.exp)[0], true)).join('') + (u.length > 4 ? `<span class="more soft">그 밖에 ${u.length - 4}개</span>` : '')));
+
+  const byTime = (a, b) => String(a.time || '').localeCompare(String(b.time || ''));
+  const ev = db.cal.filter(x => x.date === t).sort(byTime);
+  const nx = db.cal.filter(x => okDate(x.date) && x.date > t).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : byTime(a, b))[0];
+  if (ev.length) out.push(block('cal', `오늘 일정 ${ev.length}개`, ev.map(x => line(x.title, x.time)).join('')));
+  else if (nx) out.push(block('cal', '다가오는 일정', line(nx.title, nice(nx.date))));
+
+  const left = db.shop.filter(x => !x.done);
+  if (left.length) out.push(block('shop', `살 것 ${left.length}개`,
+    `<span class="more">${left.slice(0, 6).map(x => esc(x.name)).join(', ')}${left.length > 6 ? ' 등' : ''}</span>`));
+
+  const low = db.supply.filter(x => x.st === 'low' || x.st === 'none');
+  if (low.length) out.push(block('supply', `떨어져 가는 것 ${low.length}개`, low.slice(0, 4).map(x => line(x.name, ST[x.st], true)).join('')));
+
+  if (db.money.length || db.pot.length) {
+    const spent = sum(db.money.filter(x => x.type !== 'in' && inMonth(x, [now.getFullYear(), now.getMonth()])));
+    const pots = db.pot.filter(p => Number(p.limit) > 0).map(p => {
+      const all = db.money.filter(x => x.pot === p.id);
+      const leftWon = Number(p.limit) - sum(all.filter(x => x.type !== 'in')) + sum(all.filter(x => x.type === 'in'));
+      return line(p.name, won(leftWon) + ' 남음');
+    }).join('');
+    out.push(block('money', `이번 달 지출 ${won(spent)}`, pots));
+  }
+  return out.join('') || '<p class="none">오늘은 챙길 게 없어요</p>';
 }
 
 let toastT;
@@ -561,6 +604,11 @@ function wire() {
   $('#app').addEventListener('click', e => {
     const q = s => e.target.closest(s);
     let b;
+    if ((b = q('[data-nav]'))) {
+      const svg = b.querySelector('svg');
+      svg.classList.remove('squash'); void svg.getBoundingClientRect(); svg.classList.add('squash');
+      return setTab(st.sub[b.dataset.nav] || NAV[b.dataset.nav][0]);
+    }
     if ((b = q('[data-tab]'))) return setTab(b.dataset.tab);
     if ((b = q('[data-seg]'))) { st[b.dataset.seg] = b.dataset.v; return render(); }
     if ((b = q('[data-m]'))) {
@@ -667,9 +715,7 @@ async function start() {
   st.ym = [d.getFullYear(), d.getMonth()];
   st.mm = [d.getFullYear(), d.getMonth()];
   st.day = today();
-  let t = location.hash.slice(1);
-  if (!TABS.includes(t)) { try { t = localStorage.getItem('fridge.tab'); } catch {} }
-  setTab(t);
+  setTab(location.hash.slice(1));
   await poll();
   if (sess && !loaded) toast('불러오지 못했어요');
 }
