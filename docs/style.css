@@ -256,9 +256,10 @@ nav em { position: absolute; top: 2px; left: calc(50% + 12px); font-style: norma
 @keyframes sr { from { transform: translateX(-28px); opacity: 0; } }
 
 /* 창 */
-#dim { position: fixed; inset: 0; z-index: 10; background: rgb(29 27 25 / .58); display: flex; align-items: flex-end; justify-content: center; }
+/* 높이와 위치는 app.js가 보이는 화면(키보드를 뺀 영역)에 맞춘다. 그래야 키보드가 올라와도 창이 가려지지 않는다 */
+#dim { position: fixed; left: 0; right: 0; top: 0; height: 100%; z-index: 10; background: rgb(29 27 25 / .58); display: flex; align-items: flex-end; justify-content: center; }
 #sheet {
-  background: var(--white); width: min(100%, 480px); max-height: 90vh; max-height: 90dvh; overflow-y: auto;
+  background: var(--white); width: min(100%, 480px); max-height: 92%; overflow-y: auto; overscroll-behavior: contain;
   border-radius: 14px 14px 0 0; padding: 24px 20px calc(24px + env(safe-area-inset-bottom));
 }
 #sheet.open { animation: pop .3s cubic-bezier(.2, .9, .3, 1.12); }

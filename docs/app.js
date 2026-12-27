@@ -1209,6 +1209,18 @@ function wire() {
     swipe(dx < 0 ? 1 : -1, onGrid);
   }, { passive: true });
 
+  // 키보드가 올라오면 보이는 영역이 줄어든다. 창을 그 영역 아래쪽에 붙여 입력칸이 키보드에 가려지지 않게 한다
+  if (window.visualViewport) {
+    const vv = window.visualViewport, dim = $('#dim');
+    const fit = () => { dim.style.height = vv.height + 'px'; dim.style.top = vv.offsetTop + 'px'; };
+    vv.addEventListener('resize', fit);
+    vv.addEventListener('scroll', fit);
+    fit();
+  }
+  $('#sheet').addEventListener('focusin', e => {
+    if (e.target.matches('input, textarea')) setTimeout(() => e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350);
+  });
+
   $('#q').addEventListener('input', e => { st.q = e.target.value.trim(); render(); });
 
   document.addEventListener('submit', e => {
