@@ -33,7 +33,7 @@ function saveLocal() {
   try { localStorage.setItem('fridge.db', JSON.stringify(db)); localStorage.setItem('fridge.q', JSON.stringify(queue)); } catch {}
 }
 
-const st = { tab: 'home', sub: {}, place: '전체', shopKind: 'food', fav: 'all', q: '', day: today(), ym: null, mm: null, mtype: 'out', pot: '', tdue: 'today', twho: '', showDone: false };
+const st = { tab: 'home', sub: {}, place: '전체', shopKind: 'food', fav: 'all', q: '', day: today(), ym: null, mm: null, pot: '', showDone: false };
 
 /* 날짜 */
 function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
@@ -353,7 +353,7 @@ function ruleSheet(r, ev) {
     <div class="two">${field('금액', 'amt', r.amt, 'inputmode="numeric" required')}${field('매달 며칠', 'day', r.day, 'inputmode="numeric" required')}</div>
     ${pick('type', [['out', '나가는 돈'], ['in', '들어오는 돈']], r.type === 'in' ? 'in' : 'out')}
     ${db.pot.length ? pick('pot', db.pot.map(p => [p.id, p.name]), r.pot) : ''}
-    <div class="acts"><button class="main mag">저장</button>${isNew ? '<button type="button" data-act="close">닫기</button>' : '<button type="button" class="hold" data-hold="del">꾹 눌러 지우기</button>'}</div>`, ev, {
+    <div class="acts"><button class="main mag">저장</button>${isNew ? '<button type="button" data-act="close">닫기</button>' : '<button type="button" class="del" data-act="del">지우기</button>'}</div>`, ev, {
     save: v => put('rule', { ...r, ...v, name: v.name.trim(), amt: num(v.amt), day: Math.min(31, Math.max(1, num(v.day) || 1)) }),
     del: () => del('rule', r.id),
     close: () => {}
@@ -535,7 +535,7 @@ function potSheet(p, ev) {
   sheet(`<h2>${isNew ? '카드·통장 추가' : esc(p.name)}</h2>
     ${field('이름', 'name', p.name, 'required placeholder="복지카드, 월급 통장"')}
     ${field('정해진 금액, 없으면 비워 두기', 'limit', p.limit, 'inputmode="numeric" placeholder="6500000"')}
-    <div class="acts"><button class="main mag">저장</button>${isNew ? '<button type="button" data-act="close">닫기</button>' : '<button type="button" class="hold" data-hold="del">꾹 눌러 지우기</button>'}</div>`, ev, {
+    <div class="acts"><button class="main mag">저장</button>${isNew ? '<button type="button" data-act="close">닫기</button>' : '<button type="button" class="del" data-act="del">지우기</button>'}</div>`, ev, {
     save: v => put('pot', { ...p, name: v.name.trim(), limit: num(v.limit) || '' }),
     del: () => del('pot', p.id),
     close: () => {}
@@ -818,20 +818,9 @@ function sheet(html, ev, handlers, quiet) {
     s.classList.remove('open'); void s.offsetWidth; s.classList.add('open');
     s.scrollTop = 0;
   }
-  $$('[data-hold]', s).forEach(b => hold(b, () => { undoable('지웠어요', () => { handlers[b.dataset.hold](); }); closeSheet(); }));
 }
 function closeSheet() { $('#dim').hidden = true; $('#sheet').innerHTML = ''; cur = null; }
 function values() { return Object.fromEntries([...new FormData($('#sheet'))].map(([k, v]) => [k.replace(/^f_/, ''), v])); }
-
-function hold(b, fn) {
-  let t;
-  const stop = () => { clearTimeout(t); b.classList.remove('ing'); };
-  const go = () => { stop(); b.classList.add('ing'); t = setTimeout(() => { stop(); fn(); }, 800); };
-  b.addEventListener('pointerdown', go);
-  b.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) go(); });
-  ['pointerup', 'pointerleave', 'pointercancel', 'keyup', 'blur'].forEach(n => b.addEventListener(n, stop));
-  b.addEventListener('contextmenu', e => e.preventDefault());
-}
 
 // 날짜는 휴대폰 기본 표시("Dec 30, 2026") 대신 한글로 보여 준다. 기본 날짜 칸은 투명하게 위에 겹쳐 두어 누르면 달력이 뜬다
 function dateText(v) {
@@ -863,7 +852,7 @@ function pick(name, opts, val) {
   return '<div class="pick">' + opts.map(([v, l]) =>
     `<label><input type="radio" name="${name}" value="${esc(v)}" ${v === val ? 'checked' : ''}><span>${esc(l)}</span></label>`).join('') + '</div>';
 }
-const ACTS = (extra = '') => `<div class="acts"><button class="main mag">저장</button>${extra}<button type="button" class="hold" data-hold="del">꾹 눌러 지우기</button></div>`;
+const ACTS = (extra = '') => `<div class="acts"><button class="main mag">저장</button>${extra}<button type="button" class="del" data-act="del">지우기</button></div>`;
 
 function addShop(name, kind) {
   name = String(name || '').trim();
@@ -969,7 +958,7 @@ function recipeForm(r, ev) {
     <div class="two">${field('종류', 'cat', r.cat, 'placeholder="국, 반찬"')}${field('걸리는 시간(분)', 'min', r.min, 'inputmode="numeric"')}${field('몇 인분', 'base', r.base, 'inputmode="numeric"')}</div>
     <label>재료, 한 줄에 하나씩 이름 | 양<textarea name="ing" placeholder="두부 | 1모&#10;대파 | 1/2대">${esc(r.ing)}</textarea></label>
     <label>만드는 법, 한 줄에 한 단계<textarea name="steps">${esc(r.steps)}</textarea></label>
-    <div class="acts"><button class="main mag">저장</button>${isNew ? '<button type="button" data-act="close">닫기</button>' : '<button type="button" class="hold" data-hold="del">꾹 눌러 지우기</button>'}</div>`, ev, {
+    <div class="acts"><button class="main mag">저장</button>${isNew ? '<button type="button" data-act="close">닫기</button>' : '<button type="button" class="del" data-act="del">지우기</button>'}</div>`, ev, {
     save: v => put('recipes', { ...r, ...v, min: parseInt(v.min, 10) || '', base: parseInt(v.base, 10) || 2 }),
     del: () => del('recipes', r.id),
     close: () => {}
@@ -980,9 +969,8 @@ function recipeForm(r, ev) {
 const DO = {
   edit(kind, it, e) { ({ stock: stockSheet, shop: shopSheet, supply: supplySheet, cal: calSheet, money: moneySheet, todo: todoSheet })[kind](it, e); },
   view(kind, it, e) { recipeSheet(it, e); },
-  check(kind, it) {
-    undoable(it.done ? '다시 남겨 뒀어요' : kind === 'shop' ? '샀어요' : '했어요', () => { pulse = it.id; put(kind, { ...it, done: !it.done }); });
-  },
+  // 체크는 다시 누르면 풀리므로 알림을 띄우지 않는다
+  check(kind, it) { pulse = it.id; put(kind, { ...it, done: !it.done }); },
   fav(kind, it) { if (!it.fav) pulse = it.id; put('recipes', { ...it, fav: !it.fav }); },
   cycle(kind, it) {
     const next = { ok: 'low', low: 'none', none: 'ok' }[it.st] || 'low';
@@ -1111,19 +1099,8 @@ function suggest(kind, text, supply) {
   const hit = all.filter(n => n !== text && !have.has(n) && n.includes(text));
   return hit.sort((a, b) => (b.startsWith(text) - a.startsWith(text)) || a.length - b.length).slice(0, 6);
 }
-function renderSug(form) {
-  const kind = form.dataset.add, box = $(`[data-sug="${kind}"]`);
-  if (!box) return;
-  // 입력칸을 누르고 있거나 글자를 쳤을 때만 보여 준다
-  if (document.activeElement !== form.text && !form.text.value.trim()) { box.innerHTML = ''; return; }
-  box.innerHTML = suggest(kind, form.text.value).map(n => {
-    const p = kind === 'stock' ? presetOf(n) : null;
-    return `<button type="button" data-fill="${esc(n)}" data-form="${kind}">${esc(n)}${p && p[2] ? `<small>${p[1]} ${p[2]}일</small>` : ''}</button>`;
-  }).join('');
-}
-
 /* 추가 버튼(오른쪽 아래)과 담는 창. 살 것·냉장고·생필품은 창을 닫지 않고 여러 개를 이어서 담는다 */
-const FAB = { home: '추가', shop: '살 것', stock: '넣기', supply: '생필품', recipes: '레시피', cal: '일정', todo: '할 일', money: '적기' };
+const FAB = { home: '추가', shop: '살 것', stock: '식품', supply: '생필품', recipes: '레시피', cal: '일정', todo: '할 일', money: '가계부' };
 const QUICK = {
   shop: ['살 것 담기', '담기', '우유, 대파'],
   stock: ['식품 넣기', '넣기', '우유 2개'],
@@ -1198,20 +1175,6 @@ function splitQty(s) {
   return m ? { name: m[1], qty: m[2] } : { name: s, qty: '' };
 }
 
-const ADD = {
-  stock: f => stockFrom(f.text.value, st.place === '전체' ? '' : st.place),
-  shop: f => ({ name: f.text.value.trim(), kind: st.shopKind, done: false, at: Date.now() }),
-  supply: f => ({ name: f.text.value.trim(), st: 'ok', memo: '' }),
-  cal: f => ({ title: f.text.value.trim(), date: st.day, time: f.time.value, memo: '' }),
-  todo: f => ({ title: f.text.value.trim(), who: '', due: st.tdue === 'today' ? today() : '', done: false, at: Date.now() }),
-  money: f => {
-    const p = parseMoney(f.text.value);
-    if (!p) { toast('금액도 같이 적어 주세요'); return null; }
-    const type = p.plus ? 'in' : st.mtype;
-    return { type, amt: p.amt, memo: p.memo, cat: type === 'in' ? '' : guessCat(p.memo), date: today(), pot: st.pot, who: me(), at: Date.now() };
-  }
-};
-
 // 산 것 정리: 식품은 냉장고로(기본 보관 장소와 기한), 생필품은 넉넉함으로. 쓴 돈을 적으면 가계부에 장보기로 들어간다
 function tidy(ev) {
   const n = db.shop.filter(x => x.done).length;
@@ -1254,12 +1217,6 @@ function wire() {
     }
     if ((b = q('[data-tab]'))) return setTab(b.dataset.tab);
     if ((b = q('[data-seg]'))) { st[b.dataset.seg] = b.dataset.v; return render(); }
-    if ((b = q('[data-m]'))) {
-      const k = Number(b.dataset.m);
-      if (!k) { const d = new Date(); st.ym = [d.getFullYear(), d.getMonth()]; st.day = today(); }
-      else { const d = new Date(st.ym[0], st.ym[1] + k, 1); st.ym = [d.getFullYear(), d.getMonth()]; }
-      return render();
-    }
     if ((b = q('[data-day]'))) {
       st.day = b.dataset.day;
       const d = parse(st.day);
@@ -1271,11 +1228,6 @@ function wire() {
     if (q('#title') && (st.tab === 'cal' || st.tab === 'money')) {
       const d = new Date();
       st.ym = [d.getFullYear(), d.getMonth()]; st.mm = st.ym.slice(); st.day = today();
-      return render();
-    }
-    if ((b = q('[data-mm]'))) {
-      const k = Number(b.dataset.mm), d = k ? new Date(st.mm[0], st.mm[1] + k, 1) : new Date();
-      st.mm = [d.getFullYear(), d.getMonth()];
       return render();
     }
     if ((b = q('[data-pot]'))) { const p = db.pot.find(x => x.id === b.dataset.pot); return p && potSheet(p, e); }
@@ -1326,10 +1278,6 @@ function wire() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
   document.addEventListener('input', e => {
-    const af = e.target.name === 'text' && e.target.closest('form.add');
-    if (af) renderSug(af);
-    const l = e.target.type === 'time' && e.target.closest('.time');
-    if (l) l.classList.toggle('has', !!e.target.value);
     const dt = e.target.type === 'date' && e.target.closest('.date');
     if (dt) {
       const t = dateText(e.target.value), dv = dt.querySelector('.dv');
@@ -1363,16 +1311,6 @@ function wire() {
     vv.addEventListener('scroll', fit);
     fit();
   }
-  // 입력칸을 누르면 바로 후보가 뜬다. 다른 곳을 누르면 잠시 뒤 사라진다(후보를 누를 틈을 둔다)
-  document.addEventListener('focusin', e => {
-    const f = e.target.name === 'text' && e.target.closest('form.add');
-    if (f) renderSug(f);
-  });
-  document.addEventListener('focusout', e => {
-    const f = e.target.name === 'text' && e.target.closest('form.add');
-    if (f) setTimeout(() => renderSug(f), 300);
-  });
-
   $('#sheet').addEventListener('input', () => { if (cur && cur.kind) refreshQ(); });
   $('#sheet').addEventListener('change', e => {
     if (cur && cur.kind) refreshQ();
@@ -1421,16 +1359,6 @@ function wire() {
     const f = e.target;
     if (f.id === 'sheet') { if (cur && cur.save(values()) !== false) closeSheet(); return; }
     if (f.id === 'loginForm') return login(f);
-    const kind = f.dataset.add;
-    if (!kind || !f.text.value.trim()) return;
-    const it = ADD[kind](f);
-    if (!it) return;
-    put(kind, { id: crypto.randomUUID(), ...it });
-    if (kind === 'shop') noteShop(it.name);
-    f.reset();
-    renderSug(f);
-    $$('.time', f).forEach(l => l.classList.remove('has'));
-    f.text.focus();
   });
 
   $('#dim').addEventListener('click', e => {
@@ -1444,7 +1372,10 @@ function wire() {
       inp.value = d.dataset.days ? plus(Number(d.dataset.days)) : '';
       inp.dispatchEvent(new Event('input', { bubbles: true })); return; }
     const a = e.target.closest('[data-act]');
-    if (a && cur && cur[a.dataset.act](values()) !== false) closeSheet();
+    if (!a || !cur) return;
+    // 지우기는 묻지 않고 바로 지우고, 되돌리기를 띄운다
+    if (a.dataset.act === 'del') { const h = cur; closeSheet(); return undoable('지웠어요', () => { h.del(); }); }
+    if (cur[a.dataset.act](values()) !== false) closeSheet();
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && cur) closeSheet(); });
 
