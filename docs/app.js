@@ -222,9 +222,13 @@ function rSupply() {
   const rank = { none: 0, low: 1, ok: 2 };
   const a = db.supply.filter(x => match(x.name))
     .sort((x, y) => ((rank[x.st] ?? 2) - (rank[y.st] ?? 2)) || String(x.name).localeCompare(String(y.name), 'ko'));
-  return a.map(x => {
+  const row = x => {
     const s = ST[x.st] ? x.st : 'ok';
     return `<li data-id="${esc(x.id)}"><button type="button" class="txt" data-do="edit"><b>${esc(x.name)}</b><small class="soft">${esc(x.memo)}</small></button><button type="button" class="state ${s === 'none' ? 'out' : s} ${pulse === x.id ? 'squash' : ''}" data-do="cycle" aria-label="${ST[s]}">${jar(s)}</button></li>`;
+  };
+  return supplyCats().map(c => {
+    const items = a.filter(x => supplyCat(x) === c);
+    return items.length ? `<li class="head">${esc(c)}</li>` + items.map(row).join('') : '';
   }).join('') || empty('휴지, 세제처럼 떨어지면 곤란한 것을 적어 두세요');
 }
 
@@ -896,11 +900,14 @@ function shopSheet(it, ev) {
 }
 
 function supplySheet(it, ev) {
+  const cats = supplyCats(), cur = supplyCat(it);
   sheet(`<h2>${esc(it.name)}</h2>
     ${field('이름', 'name', it.name, 'required')}
+    ${pick('cat', (cats.includes(cur) ? cats : cats.concat(cur)).map(c => [c, c]), cur)}
+    ${field('새 분류 만들기', 'newcat', '', 'maxlength="10" placeholder="적으면 이 이름의 분류로 옮겨요"')}
     ${field('메모', 'memo', it.memo, 'placeholder="어디 것, 몇 개씩 사는지"')}
     ${ACTS()}`, ev, {
-    save: v => put('supply', { ...it, ...v }),
+    save: v => { const { newcat, ...rest } = v; put('supply', { ...it, ...rest, cat: String(newcat || '').trim().slice(0, 10) || v.cat || cur }); },
     del: () => del('supply', it.id)
   });
 }
@@ -1068,8 +1075,19 @@ const FOODS = [
   ['냉동밥', '냉동', 60], ['아이스크림', '냉동', 180], ['식빵', '실온', 4], ['주스', '냉장', 10], ['쌀', '실온', 0], ['라면', '실온', 0],
   ['김', '실온', 0], ['참치캔', '실온', 0], ['스팸', '실온', 0], ['두유', '실온', 0], ['생수', '실온', 0], ['맥주', '냉장', 0]
 ];
-const SUPPLIES = ['휴지', '키친타월', '물티슈', '주방세제', '세탁세제', '섬유유연제', '샴푸', '린스', '바디워시', '치약', '칫솔', '비누',
-  '핸드워시', '쓰레기봉투', '음식물봉투', '지퍼백', '랩', '호일', '수세미', '고무장갑', '건전지', '마스크', '면봉', '화장솜', '생리대', '면도날'];
+// 생필품 기본 목록과 분류. 분류는 고정이 아니다: 항목에 적힌 분류 이름이 곧 분류가 되므로 새 이름을 적으면 새 분류가 생긴다
+const SUPPLY_CATS = {'욕실': ['휴지', '샴푸', '린스', '바디워시', '치약', '칫솔', '비누', '핸드워시'], '주방': ['주방세제', '키친타월', '수세미', '고무장갑', '지퍼백', '랩', '호일', '음식물봉투'], '세탁': ['세탁세제', '섬유유연제'], '청소': ['쓰레기봉투', '물티슈'], '건강': ['마스크', '면봉', '화장솜', '생리대', '면도날'], '기타': ['건전지']};
+const SUPPLIES = Object.values(SUPPLY_CATS).flat();
+function supplyCat(x) {
+  if (x.cat) return x.cat;
+  for (const c in SUPPLY_CATS) if (SUPPLY_CATS[c].includes(x.name)) return c;
+  return '기타';
+}
+// 지금 쓰이는 분류들: 기본 순서 먼저, 직접 만든 것은 그 뒤에 이름 순
+function supplyCats() {
+  const used = new Set(db.supply.map(supplyCat)), base = Object.keys(SUPPLY_CATS);
+  return base.filter(c => used.has(c)).concat([...used].filter(c => !base.includes(c)).sort((a, b) => a.localeCompare(b, 'ko')));
+}
 // 이름에 기본 목록의 이름이 들어 있으면 그 기본값을 쓴다("서울우유 1L" -> 우유)
 function presetOf(name) {
   name = String(name || '');
@@ -1130,7 +1148,7 @@ function addQuick(kind, text, v) {
     else { put('stock', { id: crypto.randomUUID(), ...it }); toast(it.name + ' 넣었어요'); }
   }
   else if (db.supply.some(x => x.name === name)) toast('이미 있어요');
-  else { put('supply', { id: crypto.randomUUID(), name, st: 'ok', memo: '' }); toast(name + ' 추가했어요'); }
+  else { const it = { name, st: 'ok', memo: '' }; put('supply', { id: crypto.randomUUID(), ...it, cat: v.cat || supplyCat(it) }); toast(name + ' 추가했어요'); }
   if (v.kind) st.shopKind = v.kind;
   const inp = $('#sheet input[name=text]');
   if (inp) { inp.value = ''; refreshQ(); }
@@ -1141,6 +1159,7 @@ function quickSheet(kind, ev) {
     <div class="add"><input name="text" placeholder="${t[2]}" autocomplete="off" enterkeyhint="done"><button class="main mag">${t[1]}</button></div>
     ${kind === 'shop' ? pick('kind', [['food', '식품'], ['supply', '생필품']], st.shopKind) : ''}
     ${kind === 'stock' ? pick('place', [['', '보관은 알아서'], ['냉장', '냉장'], ['냉동', '냉동'], ['실온', '실온']], '') : ''}
+    ${kind === 'supply' ? pick('cat', [['', '분류는 알아서'], ...supplyCats().map(c => [c, c])], '') : ''}
     <div class="sug" id="qsug"></div>
     <div class="acts"><button type="button" data-act="close">다 담았어요</button></div>`, ev, {
     kind,

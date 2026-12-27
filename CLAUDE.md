@@ -48,7 +48,7 @@ docs(kind, id, data jsonb, updated) 테이블 하나.
 | --- | --- |
 | stock | name, qty, place(냉장·냉동·실온), exp(YYYY-MM-DD 또는 빈칸), memo |
 | shop | name, kind(food·supply), done, at |
-| supply | name, st(ok·low·none), memo |
+| supply | name, st(ok·low·none), cat(분류 이름. 고정 목록이 아니라 적힌 이름이 곧 분류다), memo |
 | recipes | title, cat, min, base(인분), ing(한 줄에 이름 \| 양), steps(한 줄에 한 단계), fav |
 | cal | title, date(YYYY-MM-DD), time(HH:MM 또는 빈칸), who, place(말로 부르는 이름 그대로. 좌표나 집 주소는 넣지 않는다), memo |
 | money | type(out·in), amt(원, 숫자), memo, cat, date, pot(pot의 id), who, at |
