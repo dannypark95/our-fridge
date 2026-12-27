@@ -842,7 +842,8 @@ async function callFn(body) {
   return fetch(C.url + '/functions/v1/notify', {
     method: 'POST',
     headers: { apikey: C.key, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
+    keepalive: true
   });
 }
 async function refreshPush() {
@@ -882,16 +883,19 @@ async function togglePush() {
   } catch { toast('알림 설정을 바꾸지 못했어요'); }
   refreshPush();
 }
-// 장보기에 담은 것은 40초 모았다가 한 번만 알린다
+// 장보기에 담은 것은 여러 개를 한 번에 알리려고 10초 모은다. 그 전에 앱을 닫으면 바로 보낸다
 let shopBuf = [], shopT;
+async function flushShop() {
+  clearTimeout(shopT);
+  if (!shopBuf.length) return;
+  const names = shopBuf; shopBuf = [];
+  try { const s = await mySub(); await callFn({ kind: 'shop', names, who: me(), skip: s ? s.endpoint : '' }); } catch {}
+}
 function noteShop(name) {
   if (!canPush() || !name) return;
   shopBuf.push(String(name));
   clearTimeout(shopT);
-  shopT = setTimeout(async () => {
-    const names = shopBuf; shopBuf = [];
-    try { const s = await mySub(); await callFn({ kind: 'shop', names, who: me(), skip: s ? s.endpoint : '' }); } catch {}
-  }, 40000);
+  shopT = setTimeout(flushShop, 10000);
 }
 
 function splitQty(s) {
@@ -1038,7 +1042,7 @@ function wire() {
   document.addEventListener('pointerleave', drop);
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) return;
+    if (document.hidden) { flushShop(); return; }
     if (st.day < today() && st.tab !== 'cal') st.day = today();
     poll();
   });
