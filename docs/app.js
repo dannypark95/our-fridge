@@ -214,7 +214,7 @@ function rStock() {
     const e = okDate(x.exp) ? expText(x.exp) : null;
     const rest = [e && !e[1] ? e[0] : '', st.place === '전체' ? x.place : '', x.memo].filter(Boolean).map(esc).join(' · ');
     const hot = e && e[1] ? `<span class="red">${esc(e[0])}</span>${rest ? '<span class="soft"> · </span>' : ''}` : '';
-    return `<li data-id="${esc(x.id)}">${emo(x.name, '🍽️')}<button type="button" class="txt" data-do="edit"><b>${esc(x.name)}</b><small>${hot}${rest ? `<span class="soft">${rest}</span>` : ''}</small></button><span class="qty">${esc(x.qty)}</span></li>`;
+    return `<li data-id="${esc(x.id)}">${pic(x.name, 'plate')}<button type="button" class="txt" data-do="edit"><b>${esc(x.name)}</b><small>${hot}${rest ? `<span class="soft">${rest}</span>` : ''}</small></button><span class="qty">${esc(x.qty)}</span></li>`;
   }).join('') || empty('아직 없어요. 아래 + 를 눌러 넣어 보세요', 'stock');
 }
 
@@ -226,7 +226,7 @@ function shopStores() {
 }
 function rShop() {
   const a = db.shop.filter(x => match(x.name)).sort((x, y) => (!!x.done - !!y.done) || ((x.at || 0) - (y.at || 0)));
-  const row = x => `<li data-id="${esc(x.id)}" class="${x.done ? 'done' : ''}"><button type="button" class="chk ${x.done ? 'on' : ''} ${pulse === x.id ? 'squash' : ''}" data-do="check" aria-label="샀어요"></button>${emo(x.name, x.kind === 'supply' ? '📦' : '🍽️')}<button type="button" class="txt" data-do="edit"><b>${esc(x.name)}</b><small class="soft">${x.kind === 'supply' ? '생필품' : ''}</small></button></li>`;
+  const row = x => `<li data-id="${esc(x.id)}" class="${x.done ? 'done' : ''}"><button type="button" class="chk ${x.done ? 'on' : ''} ${pulse === x.id ? 'squash' : ''}" data-do="check" aria-label="샀어요"></button>${pic(x.name, x.kind === 'supply' ? 'box' : 'plate')}<button type="button" class="txt" data-do="edit"><b>${esc(x.name)}</b><small class="soft">${x.kind === 'supply' ? '생필품' : ''}</small></button></li>`;
   const groups = shopStores().map(s => [s, a.filter(x => x.store === s)]).concat([['어디서든', a.filter(x => !x.store)]]);
   const shown = groups.filter(g => g[1].length);
   // 가게를 하나도 안 정했으면 머리글 없이 한 묶음으로 보여 준다
@@ -246,7 +246,7 @@ function rSupply() {
     .sort((x, y) => ((rank[x.st] ?? 2) - (rank[y.st] ?? 2)) || String(x.name).localeCompare(String(y.name), 'ko'));
   const row = x => {
     const s = ST[x.st] ? x.st : 'ok';
-    return `<li data-id="${esc(x.id)}">${emo(x.name, '📦')}<button type="button" class="txt" data-do="edit"><b>${esc(x.name)}</b><small class="soft">${esc(x.memo)}</small></button><button type="button" class="state ${s === 'none' ? 'out' : s} ${pulse === x.id ? 'squash' : ''}" data-do="cycle" aria-label="${ST[s]}">${jar(s)}</button></li>`;
+    return `<li data-id="${esc(x.id)}">${pic(x.name, 'box')}<button type="button" class="txt" data-do="edit"><b>${esc(x.name)}</b><small class="soft">${esc(x.memo)}</small></button><button type="button" class="state ${s === 'none' ? 'out' : s} ${pulse === x.id ? 'squash' : ''}" data-do="cycle" aria-label="${ST[s]}">${jar(s)}</button></li>`;
   };
   return supplyCats().map(c => {
     const items = a.filter(x => supplyCat(x) === c);
@@ -1175,23 +1175,96 @@ function supplyCats() {
   const used = new Set(db.supply.map(supplyCat)), base = Object.keys(SUPPLY_CATS);
   return base.filter(c => used.has(c)).concat([...used].filter(c => !base.includes(c)).sort((a, b) => a.localeCompare(b, 'ko')));
 }
-// 항목 옆에 붙는 그림. 이름에 아래 낱말이 들어 있으면 그 그림을 쓰고(긴 낱말 먼저), 없으면 종류별 기본 그림을 쓴다
-const EMO = {
-  우유: '🥛', 계란: '🥚', 달걀: '🥚', 두부: '🫘', 요거트: '🍨', 요구르트: '🍨', 치즈: '🧀', 버터: '🧈', 김치: '🥬', 콩나물: '🌱', 숙주: '🌱',
-  시금치: '🥬', 상추: '🥬', 배추: '🥬', 깻잎: '🌿', 오이: '🥒', 애호박: '🥒', 대파: '🌿', 파: '🌿', 양파: '🧅', 감자: '🥔', 고구마: '🍠',
-  마늘: '🧄', 당근: '🥕', 버섯: '🍄', 토마토: '🍅', 사과: '🍎', 바나나: '🍌', 귤: '🍊', 오렌지: '🍊', 딸기: '🍓', 포도: '🍇', 수박: '🍉', 복숭아: '🍑',
-  닭: '🍗', 돼지고기: '🥓', 삼겹살: '🥓', 소고기: '🥩', 고기: '🥩', 생선: '🐟', 새우: '🦐', 햄: '🍖', 소시지: '🌭', 어묵: '🍢', 만두: '🥟',
-  밥: '🍚', 쌀: '🍚', 아이스크림: '🍦', 식빵: '🍞', 빵: '🍞', 베이글: '🥯', 주스: '🧃', 두유: '🧃', 라면: '🍜', 국수: '🍜', 김: '🍙',
-  참치: '🥫', 스팸: '🥫', 캔: '🥫', 생수: '💧', 물: '💧', 맥주: '🍺', 커피: '☕', 과자: '🍪', 초콜릿: '🍫',
-  휴지: '🧻', 키친타월: '🧻', 물티슈: '🧻', 샴푸: '🧴', 린스: '🧴', 바디워시: '🧴', 로션: '🧴', 치약: '🪥', 칫솔: '🪥', 비누: '🧼', 핸드워시: '🧼',
-  주방세제: '🫧', 세탁세제: '🧺', 섬유유연제: '🧺', 세제: '🫧', 수세미: '🧽', 고무장갑: '🧤', 지퍼백: '🛍️', 랩: '📦', 호일: '📦',
-  음식물봉투: '🗑️', 쓰레기봉투: '🗑️', 봉투: '🗑️', 건전지: '🔋', 마스크: '😷', 면봉: '🩹', 화장솜: '☁️', 생리대: '🩹', 면도: '🪒'
+// 항목 옆에 붙는 그림. 전부 직접 그린 것이다(사용자가 이모지 대신 그려 달라고 했다). 24x24 칸에 먹색 선과 옅은 색 면으로 그린다.
+// 새 그림을 넣을 때도 같은 굵기와 같은 색 묶음을 쓴다
+const PICS = {
+  milk: '<path d="M8.5 8.5 10 4.5h4l1.5 4V20h-7z" fill="#e3effc"/><path d="M8.5 8.5h7M10.5 13.5h3"/>',
+  egg: '<path d="M12 4c3 0 5.5 4.8 5.5 8.8a5.5 5.5 0 0 1-11 0C6.5 8.8 9 4 12 4z" fill="#fdeccf"/>',
+  tofu: '<rect x="4.5" y="8.5" width="15" height="10.5" rx="2.5" fill="#fff8e8"/><path d="M4.5 12.5h15M8 15.5h.010M12 15.5h.010M16 15.5h.010"/>',
+  yogurt: '<path d="M7.5 9h9l-.8 9.6a1.5 1.5 0 0 1-1.5 1.4H9.8a1.5 1.5 0 0 1-1.5-1.4z" fill="#fde3ef"/><path d="M6.5 9h11M9 9l1-3.5h4L15 9"/>',
+  cheese: '<path d="M3.5 17 20 10.5V18.5H3.5z" fill="#fde58a"/><circle cx="9" cy="16" r="1"/><circle cx="15.5" cy="14.5" r="1.3"/>',
+  butter: '<path d="M5 11l2-3h11l2.5 3" fill="#fff6d6"/><rect x="3.5" y="11" width="17" height="7.5" rx="1.5" fill="#fff0b8"/><path d="M8.5 11v7.5"/>',
+  leaf: '<path d="M12 20.5C5.5 18 5 10 12 3.5 19 10 18.5 18 12 20.5z" fill="#c8efcf"/><path d="M12 20.5V9M12 14l-2.5-2.5M12 12l2.5-2.5"/>',
+  kimchi: '<path d="M12 20.5C5.5 18 5 10 12 3.5 19 10 18.5 18 12 20.5z" fill="#f9c4bd"/><path d="M12 20.5V9M12 14l-2.5-2.5M12 12l2.5-2.5"/>',
+  sprout: '<path d="M12 20.5v-9"/><path d="M12 13c0-3.5-2.5-5.5-6.5-5.5 0 3.5 2.5 5.5 6.5 5.5z" fill="#c8efcf"/><path d="M12 10.5c0-3.5 2.3-5.5 6-5.5 0 3.5-2.3 5.5-6 5.5z" fill="#c8efcf"/>',
+  scallion: '<path d="M11 20c-.5-6 0-11.5 1.5-16.5M11.5 20c1-5 3.5-9.5 7-12.5M10.5 20c-1.5-4-3.5-7-6-9" stroke="#3f9b57"/><circle cx="11" cy="20" r="1.7" fill="#ffffff"/>',
+  cucumber: '<path d="M5.8 18.2a3.2 3.2 0 0 1 0-4.5l8-8a3.2 3.2 0 0 1 4.5 4.5l-8 8a3.2 3.2 0 0 1-4.5 0z" fill="#c8efcf"/><path d="M9 14.5l.5.5M12 11.5l.5.5M15 8.5l.5.5"/>',
+  onion: '<path d="M12 6.5c4.5 1.5 6.5 4.5 6.5 7.5a6.5 6.5 0 0 1-13 0c0-3 2-6 6.5-7.5z" fill="#f6dcc0"/><path d="M12 6.5V3.5M9.5 12c0 3 1 5 2.5 6.5M14.5 12c0 3-1 5-2.5 6.5"/>',
+  potato: '<path d="M6.5 9.5c2.5-4 9-4.5 11.5-.5s.5 9-4.5 10.5S3.5 15 6.5 9.5z" fill="#e9d2ad"/><path d="M10 11h.010M14 13.5h.010M10.5 15.5h.010"/>',
+  sweetpotato: '<path d="M6.5 9.5c2.5-4 9-4.5 11.5-.5s.5 9-4.5 10.5S3.5 15 6.5 9.5z" fill="#e6bfd6"/><path d="M10 11h.010M14 13.5h.010"/>',
+  garlic: '<path d="M12 4.5c.8 3 6 4.5 6 9a6 6 0 0 1-12 0c0-4.5 5.2-6 6-9z" fill="#f7f2e8"/><path d="M12 8v11.5M9.5 11c-.5 3 0 6 1 8M14.5 11c.5 3 0 6-1 8"/>',
+  carrot: '<path d="M16.5 7.5 4.5 20l14.5-9z" fill="#fdc08a"/><path d="M17 7l.5-3.5M17.5 7.5 21 6M18 8l3.5 1" stroke="#3f9b57"/><path d="M11 12.5l1.5 1.5M8 15.5l1.5 1.5"/>',
+  mushroom: '<path d="M10 12.5v5.5a2 2 0 0 0 4 0v-5.5" fill="#ffffff"/><path d="M4 12.5a8 8 0 0 1 16 0z" fill="#ecd9c8"/>',
+  tomato: '<circle cx="12" cy="13.5" r="7" fill="#fbb0a8"/><path d="M12 6.5l-2.5-2M12 6.5l2.5-2M12 6.5V3.5" stroke="#3f9b57"/>',
+  apple: '<path d="M12 8.5c-2-2-6.5-1-6.5 4s3 8 6.5 8 6.5-3 6.5-8-4.5-6-6.5-4z" fill="#fbb0a8"/><path d="M12 8.5c0-2 1-3.5 2.5-4.5"/>',
+  peach: '<path d="M12 8.5c-2-2-6.5-1-6.5 4s3 8 6.5 8 6.5-3 6.5-8-4.5-6-6.5-4z" fill="#fdc9bb"/><path d="M12 8.5c1-2.5 3-3.5 5-3.5 0 2-2 3.5-5 3.5z" fill="#c8efcf"/>',
+  banana: '<path d="M5 6.5c.5 7 5 11.5 13.5 11.5-1.5 2.5-6 3-9.5 1S3.5 12 5 6.5z" fill="#fde58a"/><path d="M5 6.5 4 4.5"/>',
+  orange: '<circle cx="12" cy="13" r="7" fill="#fdc08a"/><path d="M12 6c1-2 2.5-2.5 4-2.5 0 1.5-1.5 2.5-4 2.5z" fill="#c8efcf"/><path d="M10 12h.010M14 15h.010"/>',
+  strawberry: '<path d="M12 21c-4-2-7-6-7-10.5 2.5-2 11.5-2 14 0C19 15 16 19 12 21z" fill="#fbb0a8"/><path d="M12 9l-3-3M12 9l3-3M12 9V5" stroke="#3f9b57"/><path d="M9.5 13h.010M14 13h.010M12 16h.010"/>',
+  grape: '<path d="M12 7V4l3-1"/><circle cx="9" cy="10" r="2.6" fill="#d3c8fb"/><circle cx="15" cy="10" r="2.6" fill="#d3c8fb"/><circle cx="12" cy="14" r="2.6" fill="#d3c8fb"/><circle cx="12" cy="18.6" r="2.2" fill="#d3c8fb"/>',
+  watermelon: '<path d="M3.5 9.5a8.5 8.5 0 0 0 17 0z" fill="#fbb0a8"/><path d="M9 13h.010M12 15h.010M15 13h.010"/>',
+  chicken: '<circle cx="14" cy="9.5" r="5.5" fill="#f3cfa4"/><path d="M10 13.5 7 16.5"/><circle cx="5.8" cy="18.2" r="1.9" fill="#ffffff"/>',
+  meat: '<path d="M5 13.5c0-5 4.5-8.5 9.5-7.5s6 6 3.5 9.5-6.5 4.5-10 3S5 15.5 5 13.5z" fill="#f7b3ac"/><circle cx="14" cy="11" r="1.8" fill="#ffffff"/>',
+  bacon: '<path d="M4 9c2.5-2 4.5 2 7 0s4.5-2 9 0v6c-4.5-2-6.5-2-9 0s-4.5-2-7 0z" fill="#f7b3ac"/><path d="M4 12c2.5-2 4.5 2 7 0s4.5-2 9 0"/>',
+  fish: '<path d="M3 12c3-5 9-6 13-2l4.5-3v10L16 14c-4 4-10 3-13-2z" fill="#cfe2fb"/><path d="M7.5 11h.010M12 9.5c1 1.5 1 3.5 0 5"/>',
+  sausage: '<path d="M5.8 18.2a3.2 3.2 0 0 1 0-4.5l8-8a3.2 3.2 0 0 1 4.5 4.5l-8 8a3.2 3.2 0 0 1-4.5 0z" fill="#f7b3ac"/><path d="M4 20l1.5-1.5M18.5 5.5 20 4"/>',
+  fishcake: '<path d="M12 3v18"/><path d="M8 6h8v4H8zM8 12h8v4H8z" fill="#f3cfa4"/>',
+  dumpling: '<path d="M3.5 15.5a8.5 8.5 0 0 1 17 0c0 2.5-17 2.5-17 0z" fill="#fff3cf"/><path d="M7 11.5l1 1.5M10.5 9.5l.5 2M14 9.5l-.5 2M17 11.5 16 13"/>',
+  rice: '<path d="M6 12.5a6 4.5 0 0 1 12 0" fill="#ffffff"/><path d="M4 12.5h16a8 8 0 0 1-16 0z" fill="#fbb0a8"/><path d="M10 10h.010M13 9.5h.010"/>',
+  icecream: '<path d="M8 11.5 12 21l4-9.5" fill="#f3cfa4"/><circle cx="12" cy="8" r="4.5" fill="#fbd3e6"/>',
+  bread: '<path d="M5 11.5A3.5 3.5 0 0 1 8.5 6h7A3.5 3.5 0 0 1 19 11.5V19H5z" fill="#f4d6a6"/>',
+  bagel: '<circle cx="12" cy="12" r="7.5" fill="#f4d6a6"/><circle cx="12" cy="12" r="2.5" fill="#ffffff"/>',
+  juice: '<path d="M7 8h10l-1 12H8z" fill="#fdc08a"/><path d="M13 8l2-5h2.5"/>',
+  noodle: '<path d="M4 12h16a8 8 0 0 1-16 0z" fill="#fff3cf"/><path d="M8 12c0-2 1.5-2 1.5-4M12 12c0-2 1.5-2 1.5-4M15 3.5 9 9M18 4.5l-6 5"/>',
+  seaweed: '<rect x="5" y="5" width="14" height="14" rx="1.5" fill="#6b7c72"/><path d="M8 9h8M8 12h8M8 15h8" stroke="#ffffff"/>',
+  can: '<path d="M6 7v10c0 1.5 2.5 2.5 6 2.5s6-1 6-2.5V7" fill="#e6e9ee"/><ellipse cx="12" cy="7" rx="6" ry="2.5" fill="#f4f6f9"/><path d="M6 12c0 1.5 2.5 2.5 6 2.5s6-1 6-2.5"/>',
+  water: '<path d="M12 3.5c3.5 4.5 6 8 6 11a6 6 0 0 1-12 0c0-3 2.5-6.5 6-11z" fill="#cfe2fb"/><path d="M9.5 15a2.5 2.5 0 0 0 2.5 2.5"/>',
+  beer: '<path d="M6 9h9v10a1.5 1.5 0 0 1-1.5 1.5h-6A1.5 1.5 0 0 1 6 19z" fill="#fde58a"/><path d="M15 11h2a2 2 0 0 1 2 2v1.5a2 2 0 0 1-2 2h-2"/><path d="M5.5 9c-.5-2 1.5-3.5 3.5-2.5 1-1.5 3.5-1.5 4.5 0 1.5-.5 2.5 1 2 2.5z" fill="#ffffff"/>',
+  coffee: '<path d="M5 9h11v6a4.5 4.5 0 0 1-4.5 4.5h-2A4.5 4.5 0 0 1 5 15z" fill="#e9d2ad"/><path d="M16 10.5h1.5a2.5 2.5 0 0 1 0 5H16M8.5 3.5v2M12 3.5v2"/>',
+  cookie: '<circle cx="12" cy="12" r="8" fill="#e9d2ad"/><path d="M9 9.5h.010M14 9h.010M10.5 14h.010M15 14.5h.010M12 11.5h.010"/>',
+  choco: '<rect x="5" y="5" width="14" height="14" rx="2" fill="#c9a27e"/><path d="M12 5v14M5 12h14"/>',
+  tissue: '<path d="M5 7.5c0-1.7 2.2-3 5-3h6c1.7 0 3 1.3 3 3v9c0 1.7-1.3 3-3 3h-6c-2.8 0-5-1.3-5-3z" fill="#ffffff"/><ellipse cx="10" cy="7.5" rx="5" ry="3" fill="#f4f6f9"/><ellipse cx="10" cy="7.5" rx="1.6" ry="1"/>',
+  wipes: '<rect x="3.5" y="8" width="17" height="10" rx="2.5" fill="#dff1fb"/><rect x="8.5" y="10.5" width="7" height="3.5" rx="1.7" fill="#ffffff"/>',
+  pump: '<path d="M8 11h8v8a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 8 19z" fill="#fbd3e6"/><path d="M10.5 11V8h3v3M12 8V5.5h4.5V7"/>',
+  toothpaste: '<path d="M8 20h8l-1.5-12h-5z" fill="#cfe2fb"/><path d="M10 8V5.5h4V8M10.5 5.5V4h3v1.5"/>',
+  toothbrush: '<path d="M4.5 19.5 14 10"/><rect x="13" y="3.5" width="5" height="8" rx="1.5" fill="#cfe2fb" transform="rotate(45 15.5 7.5)"/>',
+  soap: '<rect x="4" y="11" width="16" height="8" rx="3" fill="#dff1fb"/><circle cx="8" cy="7" r="1.6"/><circle cx="12.5" cy="5.5" r="2.2"/><circle cx="16.5" cy="8" r="1.3"/>',
+  dishsoap: '<path d="M8.5 10h7v9a1.5 1.5 0 0 1-1.5 1.5h-4A1.5 1.5 0 0 1 8.5 19z" fill="#c8efcf"/><path d="M10.5 10V7.5h3V10M12 7.5V5"/><path d="M12 13.5c1 1.2 1.5 2 1.5 2.8a1.5 1.5 0 0 1-3 0c0-.8.5-1.6 1.5-2.8z" fill="#ffffff"/>',
+  laundry: '<path d="M7 9l2.5-3h5v3l2.5 2v8a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 19z" fill="#cfe2fb"/><path d="M9.5 6V4h5v2"/><rect x="10" y="12.5" width="4.5" height="4.5" rx="1" fill="#ffffff"/>',
+  sponge: '<rect x="4" y="7.5" width="16" height="7" rx="2" fill="#fde58a"/><rect x="4" y="13" width="16" height="5.5" rx="2" fill="#c8efcf"/>',
+  glove: '<path d="M8 20v-6.5l-2-4a1.3 1.3 0 0 1 2.3-1.2L9.5 10V5.5a1.3 1.3 0 0 1 2.6 0V9.5 4.8a1.3 1.3 0 0 1 2.6 0V9.5 6a1.3 1.3 0 0 1 2.6 0v9.5c0 1.5-.5 2.5-1 3.5V20z" fill="#f7b3ac"/>',
+  bag: '<path d="M7 9.5c-2 3-2.5 6-2 8.5a2.5 2.5 0 0 0 2.5 2h9a2.5 2.5 0 0 0 2.5-2c.5-2.5 0-5.5-2-8.5z" fill="#e6e9ee"/><path d="M8 9.5 10 7 8.5 4.5M16 9.5 14 7l1.5-2.5M10 7h4"/>',
+  zipbag: '<rect x="5" y="5.5" width="14" height="14" rx="2" fill="#dff1fb"/><path d="M5 9h14M8 7.2h2"/>',
+  wrapbox: '<rect x="3.5" y="9" width="17" height="7" rx="1.5" fill="#e6e9ee"/><path d="M3.5 12.5h17M17 9v7"/>',
+  battery: '<rect x="4" y="8.5" width="14" height="7" rx="1.5" fill="#fde58a"/><path d="M18 10.5h2v3h-2M8 10.5v3M6.5 12h3"/>',
+  mask: '<path d="M5 9c2.5 0 4.5-1 7-1s4.5 1 7 1v5c0 2.5-3 4-7 4s-7-1.5-7-4z" fill="#dff1fb"/><path d="M5 10.5H3M19 10.5h2M8.5 12h7M9 14.5h6"/>',
+  swab: '<path d="M6.5 17.5 17.5 6.5"/><circle cx="5.6" cy="18.4" r="2.1" fill="#ffffff"/><circle cx="18.4" cy="5.6" r="2.1" fill="#ffffff"/>',
+  pad: '<circle cx="12" cy="12" r="7.5" fill="#ffffff"/><circle cx="12" cy="12" r="4.2"/>',
+  razor: '<path d="M5 20 12.5 9.5"/><rect x="9.5" y="4.5" width="9.5" height="4.5" rx="1.2" fill="#e6e9ee" transform="rotate(35 14.2 6.8)"/>',
+  plate: '<circle cx="12" cy="12" r="8.5" fill="#ffffff"/><circle cx="12" cy="12" r="5"/>',
+  box: '<path d="M4 8.5 12 5l8 3.5v8L12 20l-8-3.5z" fill="#f4d6a6"/><path d="M4 8.5 12 12l8-3.5M12 12v8"/>'
 };
-const EMO_KEYS = Object.keys(EMO).sort((a, b) => b.length - a.length);
-function emo(name, fallback) {
+// 이름에 아래 낱말이 들어 있으면 그 그림을 쓴다(긴 낱말 먼저). 없으면 식품은 접시, 생필품은 상자
+const PIC_WORDS = {
+  우유: 'milk', 두유: 'milk', 계란: 'egg', 달걀: 'egg', 두부: 'tofu', 요거트: 'yogurt', 요구르트: 'yogurt', 치즈: 'cheese',
+  버터: 'butter', 김치: 'kimchi', 콩나물: 'sprout', 숙주: 'sprout', 시금치: 'leaf', 상추: 'leaf', 배추: 'leaf', 깻잎: 'leaf',
+  대파: 'scallion', 쪽파: 'scallion', 부추: 'scallion', 오이: 'cucumber', 애호박: 'cucumber', 호박: 'cucumber', 양파: 'onion', 감자: 'potato',
+  고구마: 'sweetpotato', 마늘: 'garlic', 당근: 'carrot', 버섯: 'mushroom', 토마토: 'tomato', 사과: 'apple', 복숭아: 'peach', 바나나: 'banana',
+  귤: 'orange', 오렌지: 'orange', 딸기: 'strawberry', 포도: 'grape', 수박: 'watermelon', 닭: 'chicken', 돼지고기: 'bacon', 삼겹살: 'bacon',
+  베이컨: 'bacon', 소고기: 'meat', 고기: 'meat', 햄: 'meat', 생선: 'fish', 고등어: 'fish', 새우: 'fish', 소시지: 'sausage',
+  어묵: 'fishcake', 만두: 'dumpling', 밥: 'rice', 쌀: 'rice', 아이스크림: 'icecream', 식빵: 'bread', 빵: 'bread', 베이글: 'bagel',
+  주스: 'juice', 라면: 'noodle', 국수: 'noodle', 김: 'seaweed', 참치: 'can', 스팸: 'can', 캔: 'can', 생수: 'water',
+  물: 'water', 맥주: 'beer', 커피: 'coffee', 과자: 'cookie', 초콜릿: 'choco', 휴지: 'tissue', 키친타월: 'tissue', 물티슈: 'wipes',
+  샴푸: 'pump', 린스: 'pump', 바디워시: 'pump', 로션: 'pump', 핸드워시: 'pump', 치약: 'toothpaste', 칫솔: 'toothbrush', 비누: 'soap',
+  주방세제: 'dishsoap', 세탁세제: 'laundry', 섬유유연제: 'laundry', 세제: 'dishsoap', 수세미: 'sponge', 고무장갑: 'glove', 지퍼백: 'zipbag', 랩: 'wrapbox',
+  호일: 'wrapbox', 음식물봉투: 'bag', 쓰레기봉투: 'bag', 봉투: 'bag', 건전지: 'battery', 마스크: 'mask', 면봉: 'swab', 화장솜: 'pad',
+  생리대: 'pad', 면도: 'razor'
+};
+const PIC_KEYS = Object.keys(PIC_WORDS).sort((a, b) => b.length - a.length);
+function pic(name, fallback) {
   name = String(name || '');
-  const k = EMO_KEYS.find(k => name.includes(k));
-  return `<span class="emo" aria-hidden="true">${k ? EMO[k] : fallback}</span>`;
+  const k = PIC_KEYS.find(k => name.includes(k));
+  return `<svg class="pic" viewBox="0 0 24 24" aria-hidden="true">${PICS[k ? PIC_WORDS[k] : fallback]}</svg>`;
 }
 
 // 이름에 기본 목록의 이름이 들어 있으면 그 기본값을 쓴다("서울우유 1L" -> 우유)
@@ -1230,7 +1303,7 @@ function refreshQ() {
   const kind = cur.kind, supply = kind === 'supply' || (kind === 'shop' && f.elements.kind && f.elements.kind.value === 'supply');
   box.innerHTML = suggest(kind, f.elements.text.value, supply).map(n => {
     const p = kind === 'stock' ? presetOf(n) : null;
-    return `<button type="button" data-fill="${esc(n)}">${emo(n, supply ? '📦' : '🍽️')}${esc(n)}${p && p[2] ? `<small>${p[1]} ${p[2]}일</small>` : ''}</button>`;
+    return `<button type="button" data-fill="${esc(n)}">${pic(n, supply ? 'box' : 'plate')}${esc(n)}${p && p[2] ? `<small>${p[1]} ${p[2]}일</small>` : ''}</button>`;
   }).join('');
 }
 // 담기에 성공하면 true. 창은 하나 담으면 닫는다(사용자 요청: 담았는데 창이 남아 있으면 헷갈린다)
