@@ -54,6 +54,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px
 }
 @keyframes prog { from { transform: scaleX(0); } to { transform: scaleX(.92); } }
 .wide { display: block; width: 100%; margin-top: 18px; padding: 12px; }
+.clear { margin-top: 14px; font-weight: 400; opacity: var(--soft); color: var(--ink); }
 
 /* 묶음: 바탕보다 밝은 면에 담아 나눈다. 테두리는 두르지 않는다 */
 .card { background: var(--white); border-radius: 16px; padding: 14px 16px; margin: 12px 0; }

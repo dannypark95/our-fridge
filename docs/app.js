@@ -120,6 +120,7 @@ async function flush() {
       let net = false;
       try {
         if (op.m === 'del') await api(`docs?kind=eq.${op.kind}&id=eq.${encodeURIComponent(op.id)}`, { method: 'DELETE' });
+        else if (op.m === 'delm') await api(`docs?kind=eq.${op.kind}&id=in.(${op.ids.map(encodeURIComponent).join(',')})`, { method: 'DELETE' });
         else await api('docs?on_conflict=kind,id', {
           method: 'POST',
           headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
@@ -154,6 +155,17 @@ function del(kind, id) {
   db[kind] = db[kind].filter(x => x.id !== id);
   render();
   queue.push({ m: 'del', kind, id });
+  saveLocal();
+  flush();
+}
+
+// 여러 개를 한 번에 지운다(요청도 한 번)
+function delMany(kind, ids) {
+  if (!ids.length) return;
+  const gone = new Set(ids);
+  db[kind] = db[kind].filter(x => !gone.has(x.id));
+  render();
+  for (let i = 0; i < ids.length; i += 100) queue.push({ m: 'delm', kind, ids: ids.slice(i, i + 100) });
   saveLocal();
   flush();
 }
@@ -559,6 +571,7 @@ function render() {
   const th = document.documentElement.dataset.theme || 'tomato';
   $$('[data-pick]').forEach(b => b.classList.toggle('on', b.dataset.pick === th));
   $('#tidy').hidden = !db.shop.some(x => x.done);
+  $('#clearShop').hidden = db.shop.length < 2;
   $('#title').textContent = title();
   if (loaded && !arrived) {
     arrived = true;
@@ -873,7 +886,7 @@ function shopSheet(it, ev) {
   sheet(`<h2>${esc(it.name)}</h2>
     ${field('이름', 'name', it.name, 'required')}
     ${pick('kind', [['food', '식품'], ['supply', '생필품']], it.kind === 'supply' ? 'supply' : 'food')}
-    <div class="links"><a href="https://www.coupang.com/np/search?q=${encodeURIComponent(it.name)}" target="_blank" rel="noopener noreferrer">쿠팡에서 찾기</a><a href="https://m.search.naver.com/search.naver?query=${encodeURIComponent(it.name + ' 최저가')}" target="_blank" rel="noopener noreferrer">네이버에서 찾기</a></div>
+    <div class="links"><a href="https://www.coupang.com/np/search?q=${encodeURIComponent(it.name)}" target="_blank" rel="noopener noreferrer">쿠팡에서 찾기</a></div>
     ${ACTS()}`, ev, {
     save: v => put('shop', { ...it, ...v }),
     del: () => del('shop', it.id)
@@ -1263,6 +1276,10 @@ function wire() {
     }
     if (q('#newRecipe')) return recipeForm(null, e);
     if (q('#tidy')) return tidy(e);
+    if (q('#clearShop')) {
+      const n = db.shop.length;
+      return undoable(`살 것 ${n}개를 모두 지웠어요`, () => delMany('shop', db.shop.map(x => x.id)));
+    }
     if (q('#out')) return signOut();
     if (q('#qBtn')) {
       const on = $('#search').classList.toggle('on');
