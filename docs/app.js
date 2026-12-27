@@ -1189,8 +1189,7 @@ function fabGo(ev) {
       <button type="button" data-act="cal">${IC.cal}일정 추가</button>
       <button type="button" data-act="money">${IC.money}가계부 적기</button>
       <button type="button" data-act="stock">${IC.stock}식품 넣기</button>
-    </div>
-    <div class="acts"><button type="button" data-act="close">닫기</button></div>`, ev, {
+    </div>`, ev, {
     shop: go(() => quickSheet('shop', null)), todo: go(() => todoSheet(null, null)), cal: go(() => calSheet(null, null)),
     money: go(() => moneySheet(null, null)), stock: go(() => quickSheet('stock', null)), close: () => {}
   });

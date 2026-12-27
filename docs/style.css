@@ -236,6 +236,8 @@ nav em { position: absolute; top: 2px; left: calc(50% + 12px); font-style: norma
 #fab:active { transform: scale(.94); }
 #sheet .add { margin-top: 12px; }
 #sheet .add input { background: var(--field); }
+/* 고르는 창에는 닫기 버튼이 없다. 끌어내리거나 바깥을 누르면 닫힌다 */
+.menu { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
 .menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 13px 0; font-size: 17px; font-weight: 600; text-align: left; }
 
 /* 탭 안에서 고르기 */
