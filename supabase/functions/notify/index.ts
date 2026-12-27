@@ -63,7 +63,7 @@ Deno.serve(async (req) => {
   if (secret && req.headers.get("x-cron-secret") === secret) {
     // 예약 비밀 값을 아는 쪽(데이터베이스 안의 예약, 나중에 Home Assistant)은 한 사람에게 한 줄을 보낼 수 있다
     if (body.kind === "say" && body.text) {
-      msg = { title: "우리집 냉장고", body: String(body.text).slice(0, 180), tag: "say" };
+      msg = { title: "우리집", body: String(body.text).slice(0, 180), tag: "say" };
       toWho = String(body.who || "");
     } else msg = await morning();
   } else {
@@ -79,7 +79,7 @@ Deno.serve(async (req) => {
       if (names.length) msg = { title: "장보기", body: (who ? who + "님이 " : "") + list(names, 5) + " 담았어요", tag: "shop" };
       skip = String(body.skip || "");
     } else if (body.kind === "test") {
-      msg = { title: "우리집 냉장고", body: "알림이 켜졌어요", tag: "test" };
+      msg = { title: "우리집", body: "알림이 켜졌어요", tag: "test" };
       only = String(body.only || "");
       if (!only) return json({ error: "only" }, 400);
     }

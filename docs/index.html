@@ -8,8 +8,8 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#f5f1eb">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="냉장고">
-<title>우리집 냉장고</title>
+<meta name="apple-mobile-web-app-title" content="우리집">
+<title>우리집</title>
 <script src="theme.js"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
@@ -23,7 +23,7 @@
 
 <main id="login" hidden>
   <img id="mark" src="logo.svg" width="72" height="72" alt="">
-  <h1>우리집 냉장고</h1>
+  <h1>우리집</h1>
   <form id="loginForm">
     <input id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" required>
     <button class="main mag">들어가기</button>
@@ -53,7 +53,7 @@
   </section>
 
   <section data-view="stock" hidden>
-    <div class="sub"><button type="button" data-tab="shop">살 것</button><button type="button" data-tab="stock">냉장고</button><button type="button" data-tab="supply">생필품</button><button type="button" data-tab="recipes">레시피</button></div>
+    <div class="sub"><button type="button" data-tab="shop">살 것</button><button type="button" data-tab="stock">식품</button><button type="button" data-tab="supply">생필품</button><button type="button" data-tab="recipes">레시피</button></div>
     <div class="seg">
       <button type="button" data-seg="place" data-v="전체">전체</button>
       <button type="button" data-seg="place" data-v="냉장">냉장</button>
@@ -61,23 +61,23 @@
       <button type="button" data-seg="place" data-v="실온">실온</button>
     </div>
     <ul id="l-stock" data-kind="stock"></ul>
-    <button type="button" class="link flat clear" data-clear="stock" hidden>냉장고 모두 지우기</button>
+    <button type="button" class="link flat clear" data-clear="stock" hidden>식품 모두 지우기</button>
   </section>
 
   <section data-view="shop" hidden>
-    <div class="sub"><button type="button" data-tab="shop">살 것</button><button type="button" data-tab="stock">냉장고</button><button type="button" data-tab="supply">생필품</button><button type="button" data-tab="recipes">레시피</button></div>
+    <div class="sub"><button type="button" data-tab="shop">살 것</button><button type="button" data-tab="stock">식품</button><button type="button" data-tab="supply">생필품</button><button type="button" data-tab="recipes">레시피</button></div>
     <ul id="l-shop" data-kind="shop"></ul>
     <button type="button" class="main mag wide" id="tidy" hidden>산 것 정리하기</button>
     <button type="button" class="link flat clear" data-clear="shop" hidden>목록 모두 지우기</button>
   </section>
 
   <section data-view="supply" hidden>
-    <div class="sub"><button type="button" data-tab="shop">살 것</button><button type="button" data-tab="stock">냉장고</button><button type="button" data-tab="supply">생필품</button><button type="button" data-tab="recipes">레시피</button></div>
+    <div class="sub"><button type="button" data-tab="shop">살 것</button><button type="button" data-tab="stock">식품</button><button type="button" data-tab="supply">생필품</button><button type="button" data-tab="recipes">레시피</button></div>
     <ul id="l-supply" data-kind="supply"></ul>
   </section>
 
   <section data-view="recipes" hidden>
-    <div class="sub"><button type="button" data-tab="shop">살 것</button><button type="button" data-tab="stock">냉장고</button><button type="button" data-tab="supply">생필품</button><button type="button" data-tab="recipes">레시피</button></div>
+    <div class="sub"><button type="button" data-tab="shop">살 것</button><button type="button" data-tab="stock">식품</button><button type="button" data-tab="supply">생필품</button><button type="button" data-tab="recipes">레시피</button></div>
     <div class="seg">
       <button type="button" data-seg="fav" data-v="all">전체</button>
       <button type="button" data-seg="fav" data-v="fav">좋아하는 것</button>

@@ -1,6 +1,6 @@
 {
-  "name": "우리집 냉장고",
-  "short_name": "냉장고",
+  "name": "우리집",
+  "short_name": "우리집",
   "lang": "ko",
   "start_url": "./",
   "scope": "./",

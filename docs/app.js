@@ -280,11 +280,11 @@ function title() {
   const open = db.todo.filter(x => !x.done);
   $('#n-house').textContent = left || '';
   $('#n-plan').textContent = (db.cal.filter(x => x.date === today()).length + open.filter(x => okDate(x.due) && x.due <= today()).length) || '';
-  if (!loaded) return '우리집 냉장고';
+  if (!loaded) return '우리집';
   switch (st.tab) {
     case 'home': return nice(today());
     case 'set': return '우리집';
-    case 'stock': return u ? `빨리 먹을 것 ${u}개` : db.stock.length ? `냉장고에 ${db.stock.length}가지` : '냉장고가 비었어요';
+    case 'stock': return u ? `빨리 먹을 것 ${u}개` : db.stock.length ? `식품 ${db.stock.length}가지` : '식품이 없어요';
     case 'shop': return left ? `살 것 ${left}개` : '살 것 없음';
     case 'supply': return low ? `떨어져 가는 것 ${low}개` : '생필품 넉넉해요';
     case 'recipes': return db.recipes.length ? `레시피 ${db.recipes.length}개` : '레시피';
@@ -1126,7 +1126,7 @@ function renderSug(form) {
 const FAB = { home: '추가', shop: '살 것', stock: '넣기', supply: '생필품', recipes: '레시피', cal: '일정', todo: '할 일', money: '적기' };
 const QUICK = {
   shop: ['살 것 담기', '담기', '우유, 대파'],
-  stock: ['냉장고에 넣기', '넣기', '우유 2개'],
+  stock: ['식품 넣기', '넣기', '우유 2개'],
   supply: ['생필품 추가', '추가', '휴지, 세제 같은 것']
 };
 function refreshQ() {
@@ -1144,7 +1144,7 @@ function addQuick(kind, text, v) {
   if (kind === 'shop') toast(addShop(name, v.kind === 'supply' ? 'supply' : 'food') ? name + ' 담았어요' : '이미 담겨 있어요');
   else if (kind === 'stock') {
     const it = stockFrom(name, v.place || '');
-    if (db.stock.some(x => x.name === it.name)) toast('이미 냉장고에 있어요');
+    if (db.stock.some(x => x.name === it.name)) toast('이미 있어요');
     else { put('stock', { id: crypto.randomUUID(), ...it }); toast(it.name + ' 넣었어요'); }
   }
   else if (db.supply.some(x => x.name === name)) toast('이미 있어요');
@@ -1184,7 +1184,7 @@ function fabGo(ev) {
       <button type="button" data-act="todo">${IC.todo}할 일 추가</button>
       <button type="button" data-act="cal">${IC.cal}일정 추가</button>
       <button type="button" data-act="money">${IC.money}가계부 적기</button>
-      <button type="button" data-act="stock">${IC.stock}냉장고에 넣기</button>
+      <button type="button" data-act="stock">${IC.stock}식품 넣기</button>
     </div>
     <div class="acts"><button type="button" data-act="close">닫기</button></div>`, ev, {
     shop: go(() => quickSheet('shop', null)), todo: go(() => todoSheet(null, null)), cal: go(() => calSheet(null, null)),
@@ -1237,7 +1237,7 @@ function tidy(ev) {
       }
       const amt = (parseMoney(String(v.amt || '')) || {}).amt || 0;
       if (amt) put('money', { id: crypto.randomUUID(), type: 'out', amt, memo: '장보기', cat: '장보기', date: today(), pot: v.pot || '', who: me(), at: Date.now() });
-      return [moved ? moved + '가지를 냉장고에 넣었어요' : '', amt ? won(amt) + ' 적었어요' : ''].filter(Boolean).join(', ');
+      return [moved ? moved + '가지를 식품으로 옮겼어요' : '', amt ? won(amt) + ' 적었어요' : ''].filter(Boolean).join(', ');
     }),
     close: () => {}
   });
@@ -1307,7 +1307,7 @@ function wire() {
     if (q('#tidy')) return tidy(e);
     if ((b = q('[data-clear]'))) {
       const k = b.dataset.clear, n = db[k].length;
-      return undoable(`${k === 'shop' ? '살 것' : '냉장고'} ${n}개를 모두 지웠어요`, () => delMany(k, db[k].map(x => x.id)));
+      return undoable(`${k === 'shop' ? '살 것' : '식품'} ${n}개를 모두 지웠어요`, () => delMany(k, db[k].map(x => x.id)));
     }
     if (q('#out')) return signOut();
     if (q('#qBtn')) {

@@ -1,9 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <title>우리집 냉장고</title>
+  <title>우리집</title>
   <rect width="512" height="512" fill="#e2432c"/>
-  <rect x="154" y="97" width="204" height="318" rx="28" fill="#fff"/>
-  <rect x="154" y="212" width="204" height="13" fill="#e2432c"/>
-  <rect x="182" y="146" width="15" height="44" rx="7.5" fill="#e2432c"/>
-  <rect x="182" y="250" width="15" height="70" rx="7.5" fill="#e2432c"/>
-  <path transform="translate(259 296) scale(2.5)" fill="#e2432c" d="M14 25.5C4.2 18.6 0 13 0 7.6 0 3.2 3.2 0 7.3 0c2.6 0 5 1.4 6.7 4 1.7-2.6 4.1-4 6.7-4C24.8 0 28 3.2 28 7.6c0 5.4-4.2 11-14 17.9z"/>
+  <rect x="326" y="132" width="40" height="92" rx="10" fill="#fff"/>
+  <path d="M256 118 396 240H116z" fill="#fff" stroke="#fff" stroke-width="34" stroke-linejoin="round"/>
+  <rect x="134" y="222" width="244" height="184" rx="30" fill="#fff"/>
+  <path transform="translate(206 262) scale(3.57)" fill="#e2432c" d="M14 25.5C4.2 18.6 0 13 0 7.6 0 3.2 3.2 0 7.3 0c2.6 0 5 1.4 6.7 4 1.7-2.6 4.1-4 6.7-4C24.8 0 28 3.2 28 7.6c0 5.4-4.2 11-14 17.9z"/>
 </svg>
