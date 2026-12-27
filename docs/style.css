@@ -178,8 +178,8 @@ nav {
   width: min(calc(100% - 24px), 456px);
   display: grid; grid-template-columns: repeat(5, 1fr);
   padding: 5px; border-radius: 999px; z-index: 5;
-  background: color-mix(in srgb, var(--white) 80%, transparent);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+  background: color-mix(in srgb, var(--white) 52%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(1.8); backdrop-filter: blur(22px) saturate(1.8);
   box-shadow: 0 6px 26px rgb(0 0 0 / .16), 0 0 0 1px rgb(0 0 0 / .04);
 }
 nav button { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 0 5px; font-size: 11px; font-weight: 600; white-space: nowrap; }
@@ -187,8 +187,8 @@ nav button.on { color: var(--red); }
 nav svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 nav svg .dot { fill: currentColor; stroke: none; }
 nav em { position: absolute; top: 2px; left: calc(50% + 12px); font-style: normal; font-size: 13px; font-weight: 700; color: var(--warn, var(--red)); }
-.glide { position: absolute; top: 5px; bottom: 5px; left: 5px; width: calc((100% - 10px) / 5); border-radius: 999px; background: var(--field); transition: transform .38s cubic-bezier(.3, 1.35, .5, 1); }
-[data-theme="gim"] nav { background: color-mix(in srgb, var(--field) 82%, transparent); box-shadow: 0 6px 26px rgb(0 0 0 / .5), 0 0 0 1px rgb(255 255 255 / .1); }
+.glide { position: absolute; top: 5px; bottom: 5px; left: 5px; width: calc((100% - 10px) / 5); border-radius: 999px; background: color-mix(in srgb, var(--ink) 9%, transparent); transition: transform .38s cubic-bezier(.3, 1.35, .5, 1); }
+[data-theme="gim"] nav { background: color-mix(in srgb, var(--field) 55%, transparent); box-shadow: 0 6px 26px rgb(0 0 0 / .5), 0 0 0 1px rgb(255 255 255 / .1); }
 [data-theme="gim"] .glide { background: rgb(255 255 255 / .12); }
 
 /* 탭 안에서 고르기 */
