@@ -71,7 +71,7 @@ docs(kind, id, data jsonb, updated) 테이블 하나.
 | pot | name, limit(정해진 금액, 없으면 빈칸) |
 | todo | title, who(가족 이름 또는 같이. "누구나"는 헷갈린다는 사용자 의견으로 없앴다), due(YYYY-MM-DD 또는 빈칸), cat, done, at |
 | rule | name, amt(달마다 다르면 빈칸), day(매달 며칠), type(out·in), pot, who(주인), memo, grp(묶음, 없으면 이름으로 짐작), skip(건너뛴 달 YYYY-MM 목록). "적기"를 누르면 금액과 날짜를 확인하는 창이 뜨고, 저장하면 money에 rule(id)과 for가 남는다 |
-| car | 한 줄뿐(id는 now). place(말로 부르는 이름), spot(층과 자리), who, at, past(전에 적은 곳 이름 몇 개), lat·lng(지도 위치를 같이 저장하기로 고른 때만) |
+| car | 한 줄뿐(id는 정해 둔 uuid 하나. id 칸이 uuid라 글자 id는 저장되지 않는다). place(말로 부르는 이름), spot(층 B1~B4와 자리), who, at, past(전에 적은 곳 이름 몇 개), lat·lng(지도 위치를 같이 저장하기로 고른 때만) |
 | fam | name, face(프로필 그림 이름: tomato·egg·tofu·peach·broccoli·bread·berry·lemon) |
 
 같은 항목을 동시에 고치면 나중에 저장한 쪽이 남는다. 변경은 docs_rev()를 5초마다 불러 확인한다.

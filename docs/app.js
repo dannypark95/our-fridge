@@ -1505,14 +1505,17 @@ function carWhen(at) {
   return (s === today() ? '오늘' : s === plus(-1) ? '어제' : `${d.getMonth() + 1}월 ${d.getDate()}일`) + ' ' + tm;
 }
 function carSheet(ev) {
-  const c = db.car[0] || { id: 'now', place: '', spot: '', past: [] };
+  // id 칸이 uuid라서 정해 둔 uuid 하나를 쓴다('now' 같은 글자는 서버가 받지 않는다)
+  const c = db.car[0] || { id: '00000000-0000-4000-8000-000000000ca7', place: '', spot: '', past: [] };
+  const FL = ['B1', 'B2', 'B3', 'B4'], fl0 = FL.find(f => String(c.spot || '').startsWith(f)) || '', rest0 = String(c.spot || '').slice(fl0.length).trim();
   const past = [...new Set(['집', '회사', ...(c.past || [])])].slice(0, 5);
   const known = past.includes(c.place);
   const maps = c.lat && c.lng ? `<div class="links"><a href="https://maps.apple.com/?ll=${Number(c.lat)},${Number(c.lng)}&q=${encodeURIComponent('주차한 곳')}" target="_blank" rel="noopener noreferrer">지도에서 보기</a><a href="https://map.kakao.com/link/map/${encodeURIComponent('주차한 곳')},${Number(c.lat)},${Number(c.lng)}" target="_blank" rel="noopener noreferrer">카카오맵</a></div>` : '';
   sheet(`<h2>주차한 곳</h2>
     ${pick('pl', [...past.map(p => [p, p]), ['', '직접 적기']], known ? c.place : c.place ? '' : '집')}
+    ${pick('fl', [...FL.map(f => [f, f]), ['', '층 없음']], fl0)}
     ${field('직접 적기', 'f_name', known ? '' : c.place, 'maxlength="30" placeholder="이마트 일산점, 처가"')}
-    ${field('층과 자리', 'spot', c.spot || '', 'maxlength="30" placeholder="지하 2층 B-14"')}
+    ${field('자리, 없으면 비워 두기', 'spot', rest0, 'maxlength="26" placeholder="14번, 기둥 C"')}
     ${pick('geo', [['', '글자만'], ['1', '지도 위치도 저장']], '')}
     ${maps}
     <div class="acts"><button class="main mag">저장</button><button type="button" data-act="close">닫기</button></div>`, ev, {
@@ -1520,7 +1523,7 @@ function carSheet(ev) {
     save: v => {
       const place = (v.pl || String(v.name || '').trim()).slice(0, 30);
       if (!place) { toast('어디에 댔는지 골라 주세요'); return false; }
-      const next = { id: c.id, place, spot: String(v.spot || '').trim().slice(0, 30), who: me(), at: Date.now(), past: [...new Set([place, ...(c.past || [])])].filter(p => p !== '집' && p !== '회사').slice(0, 3) };
+      const next = { id: '00000000-0000-4000-8000-000000000ca7', place, spot: [v.fl, String(v.spot || '').trim()].filter(Boolean).join(' ').slice(0, 30), who: me(), at: Date.now(), past: [...new Set([place, ...(c.past || [])])].filter(p => p !== '집' && p !== '회사').slice(0, 3) };
       put('car', next);
       toast(`주차 ${[place, next.spot].filter(Boolean).join(' ')} 저장했어요`);
       if (v.geo && navigator.geolocation) navigator.geolocation.getCurrentPosition(
