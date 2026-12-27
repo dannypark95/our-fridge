@@ -617,8 +617,8 @@ function dueText(s) {
 }
 function todoRow(x) {
   const due = okDate(x.due) && !x.done ? dueText(x.due) : null;
-  const who = [x.who || '누구나', x.cat].filter(Boolean).map(esc).join(' · ');
-  return `<li data-id="${esc(x.id)}" class="${x.done ? 'done' : ''}"><button type="button" class="chk ${x.done ? 'on' : ''} ${pulse === x.id ? 'squash' : ''}" data-do="check" aria-label="했어요"></button><button type="button" class="txt" data-do="edit"><b>${esc(x.title)}</b><small><span class="soft">${who}</span>${due ? `<span class="soft"> · </span><span class="${due[1] ? 'red' : 'soft'}">${esc(due[0])}</span>` : ''}</small></button>${x.who === '같이' ? db.fam.map(f => face(f.face, 26)).join('') : faceOf(x.who, 30)}</li>`;
+  const who = [x.who, x.cat].filter(Boolean).map(esc).join(' · ');
+  return `<li data-id="${esc(x.id)}" class="${x.done ? 'done' : ''}"><button type="button" class="chk ${x.done ? 'on' : ''} ${pulse === x.id ? 'squash' : ''}" data-do="check" aria-label="했어요"></button><button type="button" class="txt" data-do="edit"><b>${esc(x.title)}</b><small><span class="soft">${who}</span>${due ? `${who ? '<span class="soft"> · </span>' : ''}<span class="${due[1] ? 'red' : 'soft'}">${esc(due[0])}</span>` : ''}</small></button>${x.who === '같이' ? db.fam.map(f => face(f.face, 26)).join('') : faceOf(x.who, 30)}</li>`;
 }
 function todoSort(a, b) {
   const ka = okDate(a.due) || '9', kb = okDate(b.due) || '9';
@@ -635,17 +635,19 @@ function rTodo() {
     empty('할 일을 적어 보세요. 분리수거, 화분 물 주기 같은 것');
 }
 const TODO_CATS = ['집안일', '볼일', '약속', '기타'];
-// 누가 할지 고르기: 누구나, 가족 한 사람씩(그림과 함께), 같이
+// 누가 할지 고르기: 가족 한 사람씩(그림과 함께) 또는 같이. 가족 이름이 아직 없으면 묻지 않는다
 function whoPick(val) {
-  const opts = [['', '누구나'], ...names().map(n => [n, n]), ['같이', '같이']];
-  const cur = opts.some(o => o[0] === val) ? val : '';
+  const ns = names();
+  if (!ns.length) return '';
+  const opts = [...ns.map(n => [n, n]), ['같이', '같이']];
+  const cur = opts.some(o => o[0] === val) ? val : '같이';
   return '<div class="pick who">' + opts.map(([v, l]) =>
     `<label><input type="radio" name="who" value="${esc(v)}" ${v === cur ? 'checked' : ''}><span>${faceOf(v, 24)}${esc(l)}</span></label>`).join('') + '</div>';
 }
 // it이 없으면 새로 적는 창이다. 제목만 적고 저장해도 된다
 function todoSheet(it, ev) {
   const isNew = !it;
-  it = it || { id: crypto.randomUUID(), title: '', who: '', due: today(), cat: '', done: false, at: Date.now() };
+  it = it || { id: crypto.randomUUID(), title: '', who: '같이', due: today(), cat: '', done: false, at: Date.now() };
   sheet(`<h2>${isNew ? '할 일 추가' : esc(it.title)}</h2>
     ${field('할 일', 'title', it.title, 'required enterkeyhint="done" placeholder="분리수거, 화분 물 주기"')}
     ${whoPick(it.who)}
@@ -824,7 +826,7 @@ function field(label, name, val, attr = '') {
     const hs = '<option value="">시간 없음</option>' + Array.from({ length: 24 }, (_, x) => `<option value="${x}" ${x === h ? 'selected' : ''}>${hl(x)}</option>`).join('');
     const ms = Array.from({ length: 12 }, (_, x) => `<option value="${x * 5}" ${x * 5 === mi ? 'selected' : ''}>${String(x * 5).padStart(2, '0')}분</option>`).join('');
     const v = h < 0 ? '' : String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
-    return `<label>${label}<span class="tm"><select data-h aria-label="시">${hs}</select><select data-m aria-label="분" ${h < 0 ? 'disabled' : ''}>${ms}</select><input type="hidden" name="${name}" value="${v}"></span></label>`;
+    return `<label>${label}<span class="tm"><select data-h aria-label="시">${hs}</select><select data-m aria-label="분" ${h < 0 ? 'hidden' : ''}>${ms}</select><input type="hidden" name="${name}" value="${v}"></span></label>`;
   }
   return `<label>${label}<input name="${name}" value="${esc(val)}" ${attr}></label>`;
 }
@@ -880,7 +882,7 @@ function supplySheet(it, ev) {
 
 function calSheet(it, ev) {
   const isNew = !it;
-  it = it || { id: crypto.randomUUID(), title: '', date: st.day, time: '', memo: '', who: '' };
+  it = it || { id: crypto.randomUUID(), title: '', date: st.day, time: '', memo: '', who: '같이' };
   sheet(`<h2>${isNew ? '일정 추가' : esc(it.title)}</h2>
     ${field('일정', 'title', it.title, 'required enterkeyhint="done"')}
     <div class="two">${field('날짜', 'date', okDate(it.date), 'type="date" required')}${field('시간', 'time', it.time, 'type="time"')}</div>
@@ -1251,7 +1253,7 @@ function wire() {
     const tm = e.target.closest('.tm');
     if (!tm) return;
     const h = tm.querySelector('[data-h]'), m = tm.querySelector('[data-m]');
-    m.disabled = h.value === '';
+    m.hidden = h.value === '';
     tm.querySelector('input[type=hidden]').value = h.value === '' ? '' : String(h.value).padStart(2, '0') + ':' + String(m.value).padStart(2, '0');
   });
   $('#sheet').addEventListener('focusin', e => {

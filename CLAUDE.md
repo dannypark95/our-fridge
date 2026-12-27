@@ -53,7 +53,7 @@ docs(kind, id, data jsonb, updated) 테이블 하나.
 | cal | title, date(YYYY-MM-DD), time(HH:MM 또는 빈칸), memo |
 | money | type(out·in), amt(원, 숫자), memo, cat, date, pot(pot의 id), who, at |
 | pot | name, limit(정해진 금액, 없으면 빈칸) |
-| todo | title, who(이름·같이·빈칸은 누구나), due(YYYY-MM-DD 또는 빈칸), done, at |
+| todo | title, who(가족 이름 또는 같이. "누구나"는 헷갈린다는 사용자 의견으로 없앴다), due(YYYY-MM-DD 또는 빈칸), cat, done, at |
 | rule | name, amt, day(매달 며칠), type(out·in), pot. 눌러서 적으면 money에 rule(id)이 남는다 |
 | fam | name, face(프로필 그림 이름: tomato·egg·tofu·peach·broccoli·bread·berry·lemon) |
 
