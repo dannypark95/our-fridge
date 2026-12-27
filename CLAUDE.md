@@ -8,7 +8,13 @@
 
 ## 지금 상태
 
-코드는 완성, 배포는 아직 안 됨. 아래 "첫 배포"를 순서대로 진행한다. 끝나면 이 문단을 배포 주소로 바꾼다.
+배포됨: https://dannypark95.github.io/our-fridge/
+
+- 저장소: https://github.com/dannypark95/our-fridge (공개). main에 push하면 1~2분 뒤 반영된다
+- Supabase 프로젝트: our-fridge (ref bkxhchsdanjsgjheepak, Seoul). SQL은 `npx supabase db query --remote=bkxhchsdanjsgjheepak -f 파일`로 실행한다
+- 공용 계정 이메일은 누구도 소유할 수 없는 example.com 주소다. 비밀번호를 잊으면 메일 재설정이 안 되므로 대시보드 Users에서 바꾼다
+
+아래 "첫 배포"는 다시 세울 때를 위한 기록이다.
 
 ## 첫 배포
 
