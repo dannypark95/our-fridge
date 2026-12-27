@@ -68,7 +68,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px
 .sug .pic { width: 22px; height: 22px; margin-right: 5px; vertical-align: -5px; }
 /* 목록: 줄마다 밝은 면이고, 묶음의 처음과 끝만 모서리를 둥글린다. 분류 이름(.head)은 면 밖, 묶음 위에 놓인다 */
 #app ul:not(:empty) { margin: 12px 0; }
-#app ul > li[data-id], #app ul > li.none, #app ul > li.sk, #app #l-cal > li { background: var(--white); padding-left: 16px; padding-right: 16px; }
+#app ul > li[data-id], #app ul > li.rr, #app ul > li.none, #app ul > li.sk, #app #l-cal > li { background: var(--white); padding-left: 16px; padding-right: 16px; }
 #app ul > li.sk { background: var(--field); }
 #app ul > li:first-child, #app ul > .head + li { border-top-left-radius: 16px; border-top-right-radius: 16px; padding-top: 13px; }
 #app ul > li:last-child, #app ul > li:has(+ .head) { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; padding-bottom: 13px; }
@@ -211,6 +211,13 @@ ul.arrive li:nth-child(n+5) { animation-delay: .16s; }
 .cat .row { align-items: center; }
 .cat { padding: 7px 0; }
 .rule { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.rh { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.rh small { font-size: 14px; font-weight: 400; }
+.rr .rd { flex: none; width: 34px; font-size: 14px; opacity: var(--soft); font-variant-numeric: tabular-nums; }
+.rr .rd.red { opacity: 1; font-weight: 600; }
+.rr .ramt { flex: none; font-size: 16px; font-variant-numeric: tabular-nums; }
+.rr .rok { flex: none; display: flex; opacity: var(--soft); }
+.rr .link { padding-left: 0; }
 .link { flex: none; color: var(--red); font-weight: 600; padding: 10px 0 10px 12px; }
 .bar { display: block; height: 8px; margin: 6px 0 4px; border-radius: 4px; background: var(--field); overflow: hidden; }
 .bar i { display: block; height: 100%; width: 100%; border-radius: 4px; background: var(--red); transform: translateX(-100%); transition: transform .5s cubic-bezier(.3, 1, .4, 1); }

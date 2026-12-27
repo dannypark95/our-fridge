@@ -311,7 +311,7 @@ function title() {
     case 'supply': return db.supply.length ? `생필품 ${db.supply.length}가지` : '생필품';
     case 'recipes': return db.recipes.length ? `레시피 ${db.recipes.length}개` : '레시피';
     case 'todo': return open.length ? `할 일 ${open.length}개` : '할 일을 다 했어요';
-    case 'money': return `${st.mm[1] + 1}월 지출 ${won(sum(db.money.filter(x => x.type !== 'in' && inMonth(x, st.mm))))}`;
+    case 'money': return `${st.mm[1] + 1}월 ${won(sum(db.money.filter(x => x.type !== 'in' && inMonth(x, st.mm))))}`;
     default: return `${st.ym[0]}년 ${st.ym[1] + 1}월`;
   }
 }
@@ -394,6 +394,18 @@ function payRule(r, ym, ev) {
     close: () => {}
   });
 }
+const RULE_GRPS = ['들어오는 돈', '카드값', '고정비', '구독', '저축·용돈'];
+const IC_OK = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+// 묶음을 따로 고르지 않았으면 이름으로 짐작한다
+function ruleGrp(r) {
+  if (RULE_GRPS.includes(r.grp)) return r.grp;
+  if (r.type === 'in') return '들어오는 돈';
+  const n = r.name || '';
+  if (/카드|체이스|아멕스/.test(n)) return '카드값';
+  if (/저축|용돈|적금|투자|청약/.test(n)) return '저축·용돈';
+  if (/와우|넷플|디즈니|유튜브|유투브|구독|네이버|멤버십|티빙|웨이브/.test(n)) return '구독';
+  return '고정비';
+}
 function ruleRow(r, ym, tag) {
   const act = ruleDone(r, ym) ? '<span class="soft">적음</span>' : `<button type="button" class="link" data-pay="${esc(r.id)}" data-ym="${ym[0]}-${ym[1]}">적기</button>`;
   const day = Math.min(Math.max(1, Number(r.day) || 1), 31), rd = parse(ruleDate(r, ym));
@@ -409,6 +421,7 @@ function ruleSheet(r, ev) {
     <div class="two">${field('금액', 'amt', r.amt || '', 'inputmode="numeric" placeholder="달마다 다르면 비워 두기"')}${field('매달 며칠', 'day', r.day, 'inputmode="numeric" required')}</div>
     ${pick('type', [['out', '나가는 돈'], ['in', '들어오는 돈']], r.type === 'in' ? 'in' : 'out')}
     ${db.pot.length ? pick('pot', db.pot.map(p => [p.id, p.name]), r.pot) : ''}
+    ${pick('grp', [['', '묶음 알아서'], ...RULE_GRPS.filter(g => g !== '들어오는 돈').map(g => [g, g])], RULE_GRPS.includes(r.grp) ? r.grp : '')}
     ${whoPick(r.who)}
     ${field('메모', 'memo', r.memo || '', 'maxlength="30" placeholder="자동이체, 달러 카드"')}
     <div class="acts"><button class="main mag">저장</button>${isNew ? '<button type="button" data-act="close">닫기</button>' : '<button type="button" class="del" data-act="del">지우기</button>'}</div>`, ev, {
@@ -554,8 +567,20 @@ function rMoney() {
   }).join('') + (db.pot.length ? '</div>' : '');
 
   if (db.rule.length) {
-    const rs = db.rule.slice().sort((a, b) => (Number(a.day) || 0) - (Number(b.day) || 0));
-    h += '<div class="card"><h2>매달 정해진 것</h2>' + rs.map(r => ruleRow(r, st.mm)).join('') + '</div>';
+    // 묶음(들어오는 돈, 카드값, 고정비, 구독, 저축·용돈)으로 나누고 줄에는 날짜, 이름, 금액만 둔다
+    const t = today(), rows = db.rule.map(r => ({ r, d: ruleDate(r, st.mm), paid: db.money.find(x => x.rule === r.id && (x.for ? x.for === ymKey(st.mm) : inMonth(x, st.mm))) }));
+    const one = ({ r, d, paid }) => {
+      const sub = [r.who === '같이' ? '' : r.who, r.memo].filter(Boolean).map(esc).join(' · ');
+      const amt = paid ? paid.amt : Number(r.amt) || 0, sign = r.type === 'in' ? '+' : '';
+      const right = paid
+        ? `<span class="ramt ${sign ? 'plus' : ''}">${sign}${won(amt)}</span><span class="rok" aria-label="적음">${IC_OK}</span>`
+        : `${amt ? `<span class="ramt soft">${sign}${won(amt)}</span>` : ''}<button type="button" class="link" data-pay="${esc(r.id)}" data-ym="${st.mm[0]}-${st.mm[1]}">적기</button>`;
+      return `<li class="rr ${paid ? 'paid' : ''}"><span class="rd ${!paid && d <= t ? 'red' : ''}">${parse(d).getDate()}일</span><button type="button" class="txt" data-rule="${esc(r.id)}"><b>${esc(r.name)}</b><small class="soft">${sub}</small></button>${right}</li>`;
+    };
+    h += `<h2 class="rh">매달 정해진 것<small class="soft">${rows.length}개 중 ${rows.filter(x => x.paid).length}개 적음</small></h2><ul class="rules">` + RULE_GRPS.map(g => {
+      const a = rows.filter(x => ruleGrp(x.r) === g).sort((x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : 0);
+      return a.length ? `<li class="head">${g}</li>` + a.map(one).join('') : '';
+    }).join('') + '</ul>';
   }
 
   if (out.length) {
