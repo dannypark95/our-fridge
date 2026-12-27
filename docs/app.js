@@ -220,7 +220,7 @@ function rShop() {
   return shown.map(([s, items]) => `<li class="head">${esc(s)}</li>` + items.map(row).join('')).join('') || empty('살 것이 없어요');
 }
 
-const ST = { ok: '넉넉함', low: '조금 남음', none: '없음' };
+const ST = { ok: '충분', low: '조금 남음', none: '없음' };
 // 생필품 상태는 글자 대신 통에 남은 양으로 그린다
 function jar(s) {
   const h = s === 'none' ? 0 : s === 'low' ? 3.5 : 9.5;
@@ -362,6 +362,7 @@ function ruleSheet(r, ev) {
     ${pick('type', [['out', '나가는 돈'], ['in', '들어오는 돈']], r.type === 'in' ? 'in' : 'out')}
     ${db.pot.length ? pick('pot', db.pot.map(p => [p.id, p.name]), r.pot) : ''}
     <div class="acts"><button class="main mag">저장</button>${isNew ? '<button type="button" data-act="close">닫기</button>' : '<button type="button" class="del" data-act="del">지우기</button>'}</div>`, ev, {
+    msg: isNew ? '추가했어요' : '저장했어요',
     save: v => put('rule', { ...r, ...v, name: v.name.trim(), amt: num(v.amt), day: Math.min(31, Math.max(1, num(v.day) || 1)) }),
     del: () => del('rule', r.id),
     close: () => {}
@@ -447,6 +448,7 @@ async function importFile(f) {
     <ul class="ing">${fresh.slice(0, 5).map(x => `<li><span>${esc(x.date.slice(5).replace('-', '/'))} ${esc(x.memo)}</span><span>${x.type === 'in' ? '+' : ''}${won(x.amt)}</span></li>`).join('')}</ul>
     ${db.pot.length ? pick('pot', db.pot.map(p => [p.id, p.name]), st.pot) : ''}
     <div class="acts"><button class="main mag">넣기</button><button type="button" data-act="close">닫기</button></div>`, null, {
+    msg: '',
     save: v => {
       const items = fresh.map((x, i) => ({ id: crypto.randomUUID(), type: x.type, amt: x.amt, memo: x.memo, cat: x.type === 'in' ? '' : guessCat(x.memo), date: x.date, pot: v.pot || '', who: me(), at: Date.now() + i }));
       db.money.push(...items);
@@ -525,9 +527,11 @@ function moneySheet(it, ev) {
     ${db.pot.length ? pick('pot', db.pot.map(p => [p.id, p.name]), it.pot) : ''}
     ${field('날짜', 'date', okDate(it.date), 'type="date" required')}
     ${isNew ? '<div class="acts"><button class="main mag">적기</button><button type="button" data-act="close">닫기</button></div>' : ACTS()}`, ev, {
+    msg: '',
     save: v => {
       const amt = (parseMoney(String(v.amt || '')) || {}).amt || 0;
       if (!amt) { toast('금액을 적어 주세요'); return false; }
+      toast(isNew ? won(amt) + ' 적었어요' : '저장했어요');
       if (v.pot) st.pot = v.pot;
       put('money', { ...it, ...v, amt, cat: v.type === 'in' ? '' : v.cat || guessCat(v.memo || '') });
     },
@@ -543,6 +547,7 @@ function potSheet(p, ev) {
     ${field('이름', 'name', p.name, 'required placeholder="복지카드, 월급 통장"')}
     ${field('정해진 금액, 없으면 비워 두기', 'limit', p.limit, 'inputmode="numeric" placeholder="6500000"')}
     <div class="acts"><button class="main mag">저장</button>${isNew ? '<button type="button" data-act="close">닫기</button>' : '<button type="button" class="del" data-act="del">지우기</button>'}</div>`, ev, {
+    msg: isNew ? '추가했어요' : '저장했어요',
     save: v => put('pot', { ...p, name: v.name.trim(), limit: num(v.limit) || '' }),
     del: () => del('pot', p.id),
     close: () => {}
@@ -689,6 +694,7 @@ function todoSheet(it, ev) {
     <div class="quick"><button type="button" data-days="0">오늘</button><button type="button" data-days="1">내일</button><button type="button" data-days="7">1주 뒤</button><button type="button" data-days="">없음</button></div>
     ${pick('cat', [['', '분류 없음'], ...TODO_CATS.map(c => [c, c])], TODO_CATS.includes(it.cat) ? it.cat : '')}
     ${isNew ? '<div class="acts"><button class="main mag">추가</button><button type="button" data-act="close">닫기</button></div>' : ACTS()}`, ev, {
+    msg: isNew ? '할 일을 추가했어요' : '저장했어요',
     save: v => { if (v.title.trim()) put('todo', { ...it, ...v, title: v.title.trim() }); },
     del: () => del('todo', it.id),
     close: () => {}
@@ -933,6 +939,7 @@ function calSheet(it, ev) {
     ${it.place ? `<div class="links"><a href="https://map.naver.com/p/search/${encodeURIComponent(it.place)}" target="_blank" rel="noopener noreferrer">네이버 지도</a><a href="https://map.kakao.com/?q=${encodeURIComponent(it.place)}" target="_blank" rel="noopener noreferrer">카카오맵</a></div>` : ''}
     ${field('메모', 'memo', it.memo)}
     ${isNew ? '<div class="acts"><button class="main mag">추가</button><button type="button" data-act="close">닫기</button></div>' : ACTS()}`, ev, {
+    msg: isNew ? '일정을 추가했어요' : '저장했어요',
     save: v => { if (v.title.trim()) put('cal', { ...it, ...v, title: v.title.trim() }); },
     del: () => del('cal', it.id),
     close: () => {}
@@ -976,6 +983,7 @@ function recipeForm(r, ev) {
     <label>재료, 한 줄에 하나씩 이름 | 양<textarea name="ing" placeholder="두부 | 1모&#10;대파 | 1/2대">${esc(r.ing)}</textarea></label>
     <label>만드는 법, 한 줄에 한 단계<textarea name="steps">${esc(r.steps)}</textarea></label>
     <div class="acts"><button class="main mag">저장</button>${isNew ? '<button type="button" data-act="close">닫기</button>' : '<button type="button" class="del" data-act="del">지우기</button>'}</div>`, ev, {
+    msg: isNew ? '레시피를 추가했어요' : '저장했어요',
     save: v => put('recipes', { ...r, ...v, min: parseInt(v.min, 10) || '', base: parseInt(v.base, 10) || 2 }),
     del: () => del('recipes', r.id),
     close: () => {}
@@ -993,7 +1001,9 @@ const DO = {
     const next = { ok: 'low', low: 'none', none: 'ok' }[it.st] || 'low';
     pulse = it.id;
     put('supply', { ...it, st: next });
-    if (next !== 'ok' && addShop(it.name, 'supply')) toast('장보기에 담았어요');
+    // 그림만으로는 무엇으로 바뀌었는지 알기 어려워서 글자로도 알려 준다
+    const added = next !== 'ok' && addShop(it.name, 'supply');
+    toast(`${it.name} ${ST[next]}` + (added ? ', 장보기에 담았어요' : ''));
   }
 };
 
@@ -1200,6 +1210,7 @@ function tidy(ev) {
     ${field('얼마 썼나요', 'amt', '', 'inputmode="numeric" placeholder="적으면 가계부에 들어가요"')}
     ${db.pot.length ? pick('pot', db.pot.map(p => [p.id, p.name]), st.pot) : ''}
     <div class="acts"><button class="main mag">정리하기</button><button type="button" data-act="close">닫기</button></div>`, ev, {
+    msg: '',
     save: v => undoable('정리했어요', () => {
       let moved = 0;
       for (const x of db.shop.filter(y => y.done)) {
@@ -1306,9 +1317,10 @@ function wire() {
   // 옆으로 밀기 규칙은 하나다: 위쪽 큰 글자로 나뉜 옆 화면으로 간다(살림 네 개, 계획 두 개).
   // 달이 넘어가는 것은 달 자체를 밀 때뿐이다: 달력 그림 위, 그리고 옆 화면이 없는 가계부
   let sx = null, sy = 0, s0 = 0, onGrid = false;
-  const app = $('#app');
+  // 화면 전체에서 받는다. 내용이 짧은 화면의 빈 곳을 잡아도 동작해야 한다
+  const app = document;
   app.addEventListener('touchstart', e => {
-    if (e.touches.length !== 1 || cur || e.target.closest('input, textarea, nav')) { sx = null; return; }
+    if (e.touches.length !== 1 || cur || $('#app').hidden || e.target.closest('input, textarea, nav')) { sx = null; return; }
     sx = e.touches[0].clientX; sy = e.touches[0].clientY; s0 = Date.now();
     onGrid = !!e.target.closest('#grid');
   }, { passive: true });
@@ -1364,7 +1376,7 @@ function wire() {
   let py = null, pd = 0;
   const ptr = $('#ptr');
   app.addEventListener('touchstart', e => {
-    py = window.scrollY <= 0 && !cur && e.touches.length === 1 && !e.target.closest('nav') ? e.touches[0].clientY : null;
+    py = window.scrollY <= 0 && !cur && !$('#app').hidden && e.touches.length === 1 && !e.target.closest('nav, #dim, #fab') ? e.touches[0].clientY : null;
     pd = 0;
     ptr.classList.remove('back');
   }, { passive: true });
@@ -1392,7 +1404,12 @@ function wire() {
   document.addEventListener('submit', e => {
     e.preventDefault();
     const f = e.target;
-    if (f.id === 'sheet') { if (cur && cur.save(values()) !== false) closeSheet(); return; }
+    if (f.id === 'sheet') {
+      // 저장이 되면 창을 닫고 무엇을 했는지 알려 준다. msg가 ''인 창은 스스로 알린다
+      const h = cur;
+      if (h && h.save(values()) !== false) { closeSheet(); if (h.msg !== '') toast(h.msg || '저장했어요'); }
+      return;
+    }
     if (f.id === 'loginForm') return login(f);
   });
 

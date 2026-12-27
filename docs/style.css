@@ -24,6 +24,7 @@ body {
   margin: 0 auto;
   padding: 0 20px calc(112px + env(safe-area-inset-bottom));
   -webkit-tap-highlight-color: transparent;
+  min-height: 100dvh;
 }
 h1, h2, .main, .head { font-weight: 700; }
 h1 { font-size: 27px; line-height: 1.25; }
