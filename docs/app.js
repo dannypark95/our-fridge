@@ -15,7 +15,7 @@ const NAV = { home: ['home'], house: ['shop', 'stock', 'supply', 'recipes'], pla
 const GROUPS = Object.keys(NAV);
 const groupOf = t => GROUPS.find(g => NAV[g].includes(t));
 const WD = '일월화수목금토';
-const blank = () => ({ stock: [], shop: [], supply: [], recipes: [], cal: [], money: [], pot: [], todo: [], rule: [], fam: [] });
+const blank = () => ({ stock: [], shop: [], supply: [], recipes: [], cal: [], money: [], pot: [], todo: [], rule: [], fam: [], car: [] });
 
 let db = blank();
 let sess = null;
@@ -824,6 +824,7 @@ const IC = {
   stock: svgIc('<rect x="6" y="3" width="12" height="18" rx="2.5"/><path d="M6 10h12M9.5 6v1.5M9.5 13v3"/>'),
   shop: svgIc('<path d="M4 10h16l-1.6 9.2a1 1 0 0 1-1 .8H6.6a1 1 0 0 1-1-.8z"/><path d="M8.5 10l2.5-6M15.5 10 13 4M10 14v2.5M14 14v2.5"/>'),
   supply: svgIc('<path d="M9.5 2.5h5v3L17 8v12a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 20V8l2.5-2.5z"/><path d="M9.5 16.5h5"/>'),
+  car: svgIc('<path d="M4 16.5v-4.3l2-5.2h12l2 5.2v4.3z"/><path d="M4.5 12h15M6.5 16.5v2M17.5 16.5v2"/><circle class="dot" cx="8" cy="14.3" r="1"/><circle class="dot" cx="16" cy="14.3" r="1"/>'),
   money: svgIc('<circle cx="12" cy="12" r="8.5"/><path d="M8.3 9.5l1.5 5.2L12 9.5l2.2 5.2 1.5-5.2"/>'),
   go: '<svg class="go" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'
 };
@@ -835,6 +836,9 @@ function rHome() {
   // 머리줄(그림, 제목, 화살표)을 누르면 그 화면으로 간다. after는 버튼 밖에 두는 내용(체크할 수 있는 줄)
   const block = (tab, head, body, after = '') => `<div class="card"><button type="button" class="blk" data-tab="${tab}"><span class="h">${IC[tab === 'cal' ? 'cal' : tab]}<span>${esc(head)}</span>${IC.go}</span>${body}</button>${after}</div>`;
   const out = [];
+
+  const car = db.car[0];
+  if (car && car.place) out.push(`<div class="card"><button type="button" class="blk" data-car><span class="h">${IC.car}<span>주차</span>${IC.go}</span>${line([car.place, car.spot].filter(Boolean).join(' '), [car.who, carWhen(car.at)].filter(Boolean).join(' · '))}</button></div>`);
 
   const byTime = (a, b) => String(a.time || '').localeCompare(String(b.time || ''));
   const ev = db.cal.filter(x => x.date === t).sort(byTime);
@@ -1413,9 +1417,44 @@ function fabGo(ev) {
       <button type="button" data-act="cal">${IC.cal}일정 추가</button>
       <button type="button" data-act="money">${IC.money}가계부 적기</button>
       <button type="button" data-act="stock">${IC.stock}식품 넣기</button>
+      <button type="button" data-act="car">${IC.car}주차한 곳</button>
     </div>`, ev, {
     shop: go(() => quickSheet('shop', null)), todo: go(() => todoSheet(null, null)), cal: go(() => calSheet(null, null)),
-    money: go(() => moneySheet(null, null)), stock: go(() => quickSheet('stock', null)), close: () => {}
+    money: go(() => moneySheet(null, null)), stock: go(() => quickSheet('stock', null)), car: go(() => carSheet(null)), close: () => {}
+  });
+}
+
+/* 주차: 마지막으로 댄 곳 한 줄만 둔다. 장소는 글자로, 지도 위치(좌표)는 고른 사람만 같이 저장한다(시험 중) */
+function carWhen(at) {
+  if (!at) return '';
+  const d = new Date(at), s = ymd(d), tm = niceTime(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'));
+  return (s === today() ? '오늘' : s === plus(-1) ? '어제' : `${d.getMonth() + 1}월 ${d.getDate()}일`) + ' ' + tm;
+}
+function carSheet(ev) {
+  const c = db.car[0] || { id: 'now', place: '', spot: '', past: [] };
+  const past = [...new Set(['집', '회사', ...(c.past || [])])].slice(0, 5);
+  const known = past.includes(c.place);
+  const maps = c.lat && c.lng ? `<div class="links"><a href="https://maps.apple.com/?ll=${Number(c.lat)},${Number(c.lng)}&q=${encodeURIComponent('주차한 곳')}" target="_blank" rel="noopener noreferrer">지도에서 보기</a><a href="https://map.kakao.com/link/map/${encodeURIComponent('주차한 곳')},${Number(c.lat)},${Number(c.lng)}" target="_blank" rel="noopener noreferrer">카카오맵</a></div>` : '';
+  sheet(`<h2>주차한 곳</h2>
+    ${pick('pl', [...past.map(p => [p, p]), ['', '직접 적기']], known ? c.place : c.place ? '' : '집')}
+    ${field('직접 적기', 'f_name', known ? '' : c.place, 'maxlength="30" placeholder="이마트 일산점, 처가"')}
+    ${field('층과 자리', 'spot', c.spot || '', 'maxlength="30" placeholder="지하 2층 B-14"')}
+    ${pick('geo', [['', '글자만'], ['1', '지도 위치도 저장']], '')}
+    ${maps}
+    <div class="acts"><button class="main mag">저장</button><button type="button" data-act="close">닫기</button></div>`, ev, {
+    msg: '',
+    save: v => {
+      const place = (v.pl || String(v.name || '').trim()).slice(0, 30);
+      if (!place) { toast('어디에 댔는지 골라 주세요'); return false; }
+      const next = { id: c.id, place, spot: String(v.spot || '').trim().slice(0, 30), who: me(), at: Date.now(), past: [...new Set([place, ...(c.past || [])])].filter(p => p !== '집' && p !== '회사').slice(0, 3) };
+      put('car', next);
+      toast(`주차 ${[place, next.spot].filter(Boolean).join(' ')} 저장했어요`);
+      if (v.geo && navigator.geolocation) navigator.geolocation.getCurrentPosition(
+        p => { put('car', { ...next, lat: Math.round(p.coords.latitude * 1e5) / 1e5, lng: Math.round(p.coords.longitude * 1e5) / 1e5 }); toast('지도 위치도 저장했어요'); },
+        () => toast('위치를 읽지 못했어요. 글자만 저장했어요'),
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+    },
+    close: () => {}
   });
 }
 
@@ -1504,6 +1543,7 @@ function wire() {
       haptic();
       return setTab(b.dataset.nav === 'home' ? 'home' : st.sub[b.dataset.nav] || NAV[b.dataset.nav][0]);
     }
+    if (q('[data-car]')) return carSheet(e);
     if ((b = q('[data-tab]'))) return setTab(b.dataset.tab);
     if ((b = q('[data-seg]'))) { st[b.dataset.seg] = b.dataset.v; return render(); }
     if ((b = q('[data-day]'))) {
