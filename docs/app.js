@@ -1392,11 +1392,18 @@ let swiped = 0;
 function closeRows(except) {
   $$('li.open').forEach(li => { if (li !== except) { li.classList.add('anim'); li.classList.remove('open'); li.style.setProperty('--dx', '0px'); } });
 }
+// 알림과 물음에 쓰는 항목 이름. 가계부는 메모와 금액을 같이 보여 준다
+function label(it) {
+  const t = String(it.name || it.title || it.memo || '').trim(), short = t.length > 14 ? t.slice(0, 14) + '…' : t;
+  if (it.amt) return (short ? short + ' ' : '') + won(it.amt);
+  return short || '이 항목';
+}
+
 function rowAct(li, act) {
   const kind = li.parentNode.dataset.kind, it = db[kind].find(x => x.id === li.dataset.id);
   closeRows();
   if (!it) return;
-  if (act === 'del') return ask(`"${it.name || it.title || it.memo || '이 항목'}" 지울까요?`, '지우기', () => undoable('지웠어요', () => del(kind, it.id)));
+  if (act === 'del') return ask(`"${label(it)}" 지울까요?`, '지우기', () => undoable(label(it) + ' 지웠어요', () => del(kind, it.id)));
   if (kind === 'recipes') return recipeForm(it, null);
   DO.edit(kind, it, null);
 }
@@ -1690,7 +1697,13 @@ function wire() {
     // 지우기는 묻지 않고 바로 지우고, 되돌리기를 띄운다
     if (a.dataset.act === 'del') {
       const h = cur, t = ($('#sheet h2') || {}).textContent || '이 항목';
-      return ask(`"${t}" 지울까요?`, '지우기', () => undoable('지웠어요', () => { h.del(); }));
+      return ask(`"${t}" 지울까요?`, '지우기', () => undoable('지웠어요', () => {
+        // 창에서 지운 것이 무엇인지는 지우기 전후를 견주어 찾는다
+        const was = Object.values(db).flat();
+        h.del();
+        const left = new Set(Object.values(db).flat().map(x => x.id)), lost = was.filter(x => !left.has(x.id));
+        return lost.length === 1 ? label(lost[0]) + ' 지웠어요' : '';
+      }));
     }
     if (cur[a.dataset.act](values()) !== false) closeSheet();
   });
