@@ -438,7 +438,7 @@ function rMoney() {
   const prev = sum(db.money.filter(x => x.type !== 'in' && inMonth(x, [pd.getFullYear(), pd.getMonth()])));
   const pct = (a, b) => b > 0 ? Math.max(0, Math.min(100, Math.round(a / b * 100))) : 0;
 
-  let h = db.pot.map(p => {
+  let h = (db.pot.length ? '<div class="card">' : '') + db.pot.map(p => {
     const lim = Number(p.limit) || 0;
     if (lim) {
       const all = db.money.filter(x => x.pot === p.id);
@@ -448,14 +448,15 @@ function rMoney() {
     }
     const pin = sum(inc.filter(x => x.pot === p.id)), pout = sum(out.filter(x => x.pot === p.id));
     return `<button type="button" class="potrow" data-pot="${esc(p.id)}"><span class="row"><b>${esc(p.name)}</b><span>${won(pout)} 씀</span></span>${pin ? `<span class="bar"><i data-w="${pct(pout, pin)}"></i></span><small class="soft">${won(pin)} 들어와 ${pin >= pout ? won(pin - pout) + ' 남음' : won(pout - pin) + ' 모자람'}</small>` : ''}</button>`;
-  }).join('');
+  }).join('') + (db.pot.length ? '</div>' : '');
 
   if (db.rule.length) {
     const rs = db.rule.slice().sort((a, b) => (Number(a.day) || 0) - (Number(b.day) || 0));
-    h += '<h2>매달 정해진 것</h2>' + rs.map(r => ruleRow(r, st.mm)).join('');
+    h += '<div class="card"><h2>매달 정해진 것</h2>' + rs.map(r => ruleRow(r, st.mm)).join('') + '</div>';
   }
 
   if (out.length) {
+    h += '<div class="card">';
     if (prev) {
       const d = total - prev;
       h += `<p>지난달보다 <b>${won(Math.abs(d))}</b> ${d > 0 ? '더' : '덜'} 썼어요</p>`;
@@ -468,11 +469,12 @@ function rMoney() {
     const who = {};
     for (const x of out) if (x.who) who[x.who] = (who[x.who] || 0) + (Number(x.amt) || 0);
     const ws = Object.entries(who);
-    if (ws.length > 1) h += '<p>' + ws.map(([w, v]) => `${esc(w)} <b>${won(v)}</b>`).join(' · ') + '</p>';
+    if (ws.length > 1) h += '<p class="who">' + ws.map(([w, v]) => `${esc(w)} <b>${won(v)}</b>`).join(' · ') + '</p>';
+    h += '</div>';
   }
   if (cur.length) h += '<h2>적은 것</h2>';
   $('#dash').innerHTML = loaded ? h : '';
-  $$('#dash [data-w]').forEach(e => { requestAnimationFrame(() => { e.style.width = e.dataset.w + '%'; }); });
+
 
   const pots = Object.fromEntries(db.pot.map(p => [p.id, p.name]));
   return cur.sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : (b.at || 0) - (a.at || 0)).map(x => {
@@ -531,6 +533,7 @@ function render() {
   rCal();
   $('#today').innerHTML = rHome();
   $('#week').innerHTML = rWeek();
+  $$('[data-w]').forEach(e => { requestAnimationFrame(() => { e.style.width = e.dataset.w + '%'; }); });
   const th = document.documentElement.dataset.theme || 'tomato';
   $$('[data-pick]').forEach(b => b.classList.toggle('on', b.dataset.pick === th));
   $('#tidy').hidden = !db.shop.some(x => x.done);
@@ -623,11 +626,23 @@ function rWeek() {
   return h;
 }
 
+const svgIc = d => `<svg class="ic" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">${d}</svg>`;
+const IC = {
+  cal: svgIc('<rect x="4" y="5" width="16" height="15.5" rx="2.5"/><path d="M4 10h16M8.5 3v3.5M15.5 3v3.5"/><circle class="dot" cx="9" cy="15" r="1.4"/>'),
+  todo: svgIc('<rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M8.3 12.3l2.6 2.6 4.8-5.3"/>'),
+  stock: svgIc('<rect x="6" y="3" width="12" height="18" rx="2.5"/><path d="M6 10h12M9.5 6v1.5M9.5 13v3"/>'),
+  shop: svgIc('<path d="M4 10h16l-1.6 9.2a1 1 0 0 1-1 .8H6.6a1 1 0 0 1-1-.8z"/><path d="M8.5 10l2.5-6M15.5 10 13 4M10 14v2.5M14 14v2.5"/>'),
+  supply: svgIc('<path d="M9.5 2.5h5v3L17 8v12a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 20V8l2.5-2.5z"/><path d="M9.5 16.5h5"/>'),
+  money: svgIc('<circle cx="12" cy="12" r="8.5"/><path d="M8.3 9.5l1.5 5.2L12 9.5l2.2 5.2 1.5-5.2"/>'),
+  go: '<svg class="go" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'
+};
+
 function rHome() {
   if (!loaded) return '<ul>' + SK + '</ul>';
   const t = today(), now = new Date();
   const line = (a, b, red) => `<span class="row"><span>${esc(a)}</span><span class="${red ? 'red' : 'soft'}">${esc(b || '')}</span></span>`;
-  const block = (tab, head, body) => `<button type="button" class="blk" data-tab="${tab}"><span class="h">${esc(head)}</span>${body}</button>`;
+  // 머리줄(그림, 제목, 화살표)을 누르면 그 화면으로 간다. after는 버튼 밖에 두는 내용(체크할 수 있는 줄)
+  const block = (tab, head, body, after = '') => `<div class="card"><button type="button" class="blk" data-tab="${tab}"><span class="h">${IC[tab === 'cal' ? 'cal' : tab]}<span>${esc(head)}</span>${IC.go}</span>${body}</button>${after}</div>`;
   const out = [];
 
   const byTime = (a, b) => String(a.time || '').localeCompare(String(b.time || ''));
@@ -637,7 +652,7 @@ function rHome() {
   else if (nx) out.push(block('cal', '다가오는 일정', line(nx.title, nice(nx.date))));
 
   const td = db.todo.filter(x => !x.done && okDate(x.due) && x.due <= t).sort(todoSort);
-  if (td.length) out.push(block('todo', `오늘 할 일 ${td.length}개`, '') + '<ul data-kind="todo">' + td.slice(0, 5).map(todoRow).join('') + '</ul>');
+  if (td.length) out.push(block('todo', `오늘 할 일 ${td.length}개`, '', '<ul data-kind="todo">' + td.slice(0, 5).map(todoRow).join('') + '</ul>'));
 
   const u = urgent().sort((a, b) => a.exp < b.exp ? -1 : 1);
   if (u.length) out.push(block('stock', `빨리 먹을 것 ${u.length}개`,
@@ -652,18 +667,17 @@ function rHome() {
 
   const nowYm = [now.getFullYear(), now.getMonth()];
   const due = db.rule.filter(r => ruleDate(r, nowYm) <= t && !ruleDone(r, nowYm));
-  if (due.length) out.push(block('money', `가계부에 적을 것 ${due.length}개`, due.slice(0, 4).map(r => line(r.name, (r.type === 'in' ? '+' : '') + won(r.amt))).join('')));
-
-  if (db.money.length || db.pot.length) {
-    const spent = sum(db.money.filter(x => x.type !== 'in' && inMonth(x, [now.getFullYear(), now.getMonth()])));
+  if (db.money.length || db.pot.length || due.length) {
+    const spent = sum(db.money.filter(x => x.type !== 'in' && inMonth(x, nowYm)));
     const pots = db.pot.filter(p => Number(p.limit) > 0).map(p => {
-      const all = db.money.filter(x => x.pot === p.id);
-      const leftWon = Number(p.limit) - sum(all.filter(x => x.type !== 'in')) + sum(all.filter(x => x.type === 'in'));
-      return line(p.name, won(leftWon) + ' 남음');
+      const all = db.money.filter(x => x.pot === p.id), lim = Number(p.limit);
+      const used = sum(all.filter(x => x.type !== 'in')) - sum(all.filter(x => x.type === 'in'));
+      return line(p.name, won(lim - used) + ' 남음') + `<span class="bar"><i data-w="${Math.max(0, Math.min(100, Math.round(used / lim * 100)))}"></i></span>`;
     }).join('');
-    out.push(block('money', `이번 달 지출 ${won(spent)}`, pots));
+    const todoMoney = due.length ? `<span class="more red">적을 것 ${due.slice(0, 3).map(r => esc(r.name)).join(', ')}</span>` : '';
+    out.push(block('money', `이번 달 지출 ${won(spent)}`, pots + todoMoney));
   }
-  return out.join('') || '<p class="none">오늘은 챙길 게 없어요</p>';
+  return out.join('') || '<div class="card"><p class="none">오늘은 챙길 게 없어요</p></div>';
 }
 
 function swipe(dir) {
@@ -991,7 +1005,7 @@ function wire() {
       if (t === 'tomato') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
       try { if (t === 'tomato') localStorage.removeItem('fridge.theme'); else localStorage.setItem('fridge.theme', t); } catch {}
       const m = $('meta[name="theme-color"]');
-      if (m) m.content = t === 'gim' ? '#181716' : '#ffffff';
+      if (m) m.content = (window.FRIDGE_PAGE || {})[t] || '#f5f1eb';
       return render();
     }
     if (q('#newRecipe')) return recipeForm(null, e);

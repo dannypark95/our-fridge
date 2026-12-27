@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; connect-src https://*.supabase.co; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#f5f1eb">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="냉장고">
 <title>우리집 냉장고</title>
@@ -155,12 +155,17 @@
   </section>
 
   <section data-view="set" hidden>
-    <h2>이 휴대폰</h2>
-    <button type="button" class="link flat" id="me"></button>
-    <h2>알림</h2>
-    <button type="button" class="link flat" id="pushBtn">알림 켜기</button>
-    <p class="soft small" id="pushNote"></p>
-    <h2>색</h2>
+    <div class="card">
+      <h2>이 휴대폰</h2>
+      <button type="button" class="link flat" id="me"></button>
+    </div>
+    <div class="card">
+      <h2>알림</h2>
+      <button type="button" class="link flat" id="pushBtn">알림 켜기</button>
+      <p class="soft small" id="pushNote"></p>
+    </div>
+    <div class="card">
+      <h2>색</h2>
     <div class="seg" id="themes">
       <button type="button" data-pick="tomato">토마토</button>
       <button type="button" data-pick="spinach">시금치</button>
@@ -169,8 +174,11 @@
       <button type="button" data-pick="pumpkin">단호박</button>
       <button type="button" data-pick="gim">김</button>
     </div>
-    <h2>계정</h2>
-    <button type="button" class="link flat" id="out">로그아웃</button>
+    </div>
+    <div class="card">
+      <h2>계정</h2>
+      <button type="button" class="link flat" id="out">로그아웃</button>
+    </div>
   </section>
 
   <nav>
