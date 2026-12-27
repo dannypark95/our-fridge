@@ -33,7 +33,7 @@ function saveLocal() {
   try { localStorage.setItem('fridge.db', JSON.stringify(db)); localStorage.setItem('fridge.q', JSON.stringify(queue)); } catch {}
 }
 
-const st = { tab: 'home', sub: {}, place: '전체', shopKind: 'food', fav: 'all', q: '', day: today(), ym: null, mm: null, pot: '', showDone: false };
+const st = { tab: 'home', sub: {}, place: '전체', shopKind: 'food', fav: 'all', q: '', day: today(), ym: null, mm: null, pot: '', store: '', showDone: false };
 
 /* 날짜 */
 function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
@@ -204,12 +204,20 @@ function rStock() {
   }).join('') || empty('비어 있어요. 위에 이름을 적고 넣어 보세요');
 }
 
+// 살 것은 어디서 살지(가게)로 묶는다. 가게도 고정 목록이 아니다: 기본 다섯 곳에 더해, 항목에 적힌 이름이 곧 가게가 된다
+const STORES = ['쿠팡', '트레이더스', '코스트코', '노브랜드', '이마트'];
+function shopStores() {
+  const used = new Set(db.shop.map(x => x.store).filter(Boolean));
+  return STORES.concat([...used].filter(s => !STORES.includes(s)).sort((a, b) => a.localeCompare(b, 'ko')));
+}
 function rShop() {
   const a = db.shop.filter(x => match(x.name)).sort((x, y) => (!!x.done - !!y.done) || ((x.at || 0) - (y.at || 0)));
-  const row = x => `<li data-id="${esc(x.id)}" class="${x.done ? 'done' : ''}"><button type="button" class="chk ${x.done ? 'on' : ''} ${pulse === x.id ? 'squash' : ''}" data-do="check" aria-label="샀어요"></button><button type="button" class="txt" data-do="edit"><b>${esc(x.name)}</b></button></li>`;
-  const f = a.filter(x => x.kind !== 'supply'), s = a.filter(x => x.kind === 'supply');
-  return ((f.length ? '<li class="head">식품</li>' + f.map(row).join('') : '') +
-    (s.length ? '<li class="head">생필품</li>' + s.map(row).join('') : '')) || empty('살 것이 없어요');
+  const row = x => `<li data-id="${esc(x.id)}" class="${x.done ? 'done' : ''}"><button type="button" class="chk ${x.done ? 'on' : ''} ${pulse === x.id ? 'squash' : ''}" data-do="check" aria-label="샀어요"></button><button type="button" class="txt" data-do="edit"><b>${esc(x.name)}</b><small class="soft">${x.kind === 'supply' ? '생필품' : ''}</small></button></li>`;
+  const groups = shopStores().map(s => [s, a.filter(x => x.store === s)]).concat([['어디서든', a.filter(x => !x.store)]]);
+  const shown = groups.filter(g => g[1].length);
+  // 가게를 하나도 안 정했으면 머리글 없이 한 묶음으로 보여 준다
+  if (shown.length === 1 && shown[0][0] === '어디서든') return shown[0][1].map(row).join('');
+  return shown.map(([s, items]) => `<li class="head">${esc(s)}</li>` + items.map(row).join('')).join('') || empty('살 것이 없어요');
 }
 
 const ST = { ok: '넉넉함', low: '조금 남음', none: '없음' };
@@ -863,10 +871,10 @@ function pick(name, opts, val) {
 }
 const ACTS = (extra = '') => `<div class="acts"><button class="main mag">저장</button>${extra}<button type="button" class="del" data-act="del">지우기</button></div>`;
 
-function addShop(name, kind) {
+function addShop(name, kind, store) {
   name = String(name || '').trim();
   if (!name || db.shop.some(x => x.name === name && !x.done)) return false;
-  put('shop', { id: crypto.randomUUID(), name, kind, done: false, at: Date.now() });
+  put('shop', { id: crypto.randomUUID(), name, kind, store: store || '', done: false, at: Date.now() });
   noteShop(name);
   return true;
 }
@@ -887,12 +895,15 @@ function stockSheet(it, ev) {
 }
 
 function shopSheet(it, ev) {
+  const stores = shopStores();
   sheet(`<h2>${esc(it.name)}</h2>
     ${field('이름', 'name', it.name, 'required')}
     ${pick('kind', [['food', '식품'], ['supply', '생필품']], it.kind === 'supply' ? 'supply' : 'food')}
+    ${pick('store', [['', '어디서든'], ...(it.store && !stores.includes(it.store) ? stores.concat(it.store) : stores).map(s => [s, s])], it.store || '')}
+    ${field('새 가게 만들기', 'newstore', '', 'maxlength="12" placeholder="적으면 이 가게로 옮겨요"')}
     <div class="links"><a href="https://www.coupang.com/np/search?q=${encodeURIComponent(it.name)}" target="_blank" rel="noopener noreferrer">쿠팡에서 찾기</a></div>
     ${ACTS()}`, ev, {
-    save: v => put('shop', { ...it, ...v }),
+    save: v => { const { newstore, ...rest } = v; put('shop', { ...it, ...rest, store: String(newstore || '').trim().slice(0, 12) || v.store || '' }); },
     del: () => del('shop', it.id)
   });
 }
@@ -1127,7 +1138,7 @@ function refreshQ() {
 function addQuick(kind, text, v) {
   const name = String(text || '').trim();
   if (!name) return;
-  if (kind === 'shop') toast(addShop(name, v.kind === 'supply' ? 'supply' : 'food') ? name + ' 담았어요' : '이미 담겨 있어요');
+  if (kind === 'shop') { st.store = v.store || ''; toast(addShop(name, v.kind === 'supply' ? 'supply' : 'food', v.store) ? name + ' 담았어요' : '이미 담겨 있어요'); }
   else if (kind === 'stock') {
     const it = stockFrom(name, v.place || '');
     if (db.stock.some(x => x.name === it.name)) toast('이미 있어요');
@@ -1143,7 +1154,7 @@ function quickSheet(kind, ev) {
   const t = QUICK[kind];
   sheet(`<h2>${t[0]}</h2>
     <div class="add"><input name="text" placeholder="${t[2]}" autocomplete="off" enterkeyhint="done"><button class="main mag">${t[1]}</button></div>
-    ${kind === 'shop' ? pick('kind', [['food', '식품'], ['supply', '생필품']], st.shopKind) : ''}
+    ${kind === 'shop' ? pick('kind', [['food', '식품'], ['supply', '생필품']], st.shopKind) + pick('store', [['', '어디서든'], ...shopStores().map(s => [s, s])], shopStores().includes(st.store) ? st.store : '') : ''}
     ${kind === 'stock' ? pick('place', [['', '보관은 알아서'], ['냉장', '냉장'], ['냉동', '냉동'], ['실온', '실온']], '') : ''}
     ${kind === 'supply' ? pick('cat', [['', '분류는 알아서'], ...supplyCats().map(c => [c, c])], '') : ''}
     <div class="sug" id="qsug"></div>

@@ -62,7 +62,7 @@ docs(kind, id, data jsonb, updated) 테이블 하나.
 | kind | data |
 | --- | --- |
 | stock | name, qty, place(냉장·냉동·실온), exp(YYYY-MM-DD 또는 빈칸), memo |
-| shop | name, kind(food·supply), done, at |
+| shop | name, kind(food·supply), store(가게 이름. 기본 다섯 곳 외에 적힌 이름이 곧 가게다. 빈칸은 "어디서든"), done, at |
 | supply | name, st(ok·low·none), cat(분류 이름. 고정 목록이 아니라 적힌 이름이 곧 분류다), memo |
 | recipes | title, cat, min, base(인분), ing(한 줄에 이름 \| 양), steps(한 줄에 한 단계), fav |
 | cal | title, date(YYYY-MM-DD), time(HH:MM 또는 빈칸), who, place(말로 부르는 이름 그대로. 좌표나 집 주소는 넣지 않는다), memo |
