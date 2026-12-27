@@ -65,6 +65,7 @@ docs(kind, id, data jsonb, updated) 테이블 하나.
 - 휴대폰마다 설정 화면에서 한 번 켠다. 아이폰은 홈 화면에 추가한 앱에서만 된다
 - 보내는 것은 두 가지뿐이다: 매일 아침 8시(한국 시간)에 챙길 것이 있을 때 한 줄, 상대가 장보기에 담았을 때(40초 모아서 한 번). 가계부 입력이나 냉장고 변경은 알리지 않는다
 - 구성: docs/sw.js(받아서 띄움), public.push_subs(휴대폰 목록, supabase/4-push.sql), supabase/functions/notify(보냄), pg_cron 예약 fridge-morning(아침에 함수 호출)
+- 예약과 함수는 2026-12-27에 올렸다. CRON_SECRET은 Supabase secrets와 cron.job의 예약 문장 안에만 있고 다른 곳에 사본이 없다. 바꾸려면 새 값을 만들어 두 곳을 함께 고친다
 - 비밀 값 VAPID_PRIVATE, CRON_SECRET은 Supabase secrets에만 둔다. 채팅, 파일, 저장소에 적지 않는다. docs/config.js의 vapid는 공개 키라 공개되어도 된다
 - 함수는 `npx supabase functions deploy notify --no-verify-jwt --use-api --remote=bkxhchsdanjsgjheepak`로 올린다. JWT 검사를 끈 대신 함수 안에서 예약 비밀 값 또는 로그인한 가족인지 직접 확인한다
 
