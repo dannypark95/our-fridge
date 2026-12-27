@@ -217,7 +217,7 @@ ul.arrive li:nth-child(n+5) { animation-delay: .16s; }
 .rr .rd.red { opacity: 1; font-weight: 600; }
 .rr .ramt { flex: none; font-size: 16px; font-variant-numeric: tabular-nums; }
 .rr .rok { flex: none; display: flex; opacity: var(--soft); }
-.rr .link { padding-left: 0; }
+.rr .link { padding-left: 0; color: var(--ink); }
 .link { flex: none; color: var(--red); font-weight: 600; padding: 10px 0 10px 12px; }
 .bar { display: block; height: 8px; margin: 6px 0 4px; border-radius: 4px; background: var(--field); overflow: hidden; }
 .bar i { display: block; height: 100%; width: 100%; border-radius: 4px; background: var(--red); transform: translateX(-100%); transition: transform .5s cubic-bezier(.3, 1, .4, 1); }
