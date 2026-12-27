@@ -10,8 +10,8 @@ function esc(s) {
 }
 
 const TABS = ['home', 'set', 'shop', 'stock', 'supply', 'recipes', 'cal', 'todo', 'money'];
-// 아래 탭 네 개: 오늘, 살림, 계획, 가계부. 살림과 계획은 안에서 화면을 오간다
-const NAV = { home: ['home', 'set'], house: ['shop', 'stock', 'supply', 'recipes'], plan: ['cal', 'todo'], money: ['money'] };
+// 아래 탭 다섯 개: 오늘, 살림, 계획, 가계부, 우리집(설정). 살림과 계획은 안에서 화면을 오간다
+const NAV = { home: ['home'], house: ['shop', 'stock', 'supply', 'recipes'], plan: ['cal', 'todo'], money: ['money'], me: ['set'] };
 const GROUPS = Object.keys(NAV);
 const groupOf = t => GROUPS.find(g => NAV[g].includes(t));
 const WD = '일월화수목금토';
@@ -261,7 +261,7 @@ function title() {
   if (!loaded) return '우리집 냉장고';
   switch (st.tab) {
     case 'home': return nice(today());
-    case 'set': return '설정';
+    case 'set': return '우리집';
     case 'stock': return u ? `빨리 먹을 것 ${u}개` : db.stock.length ? `냉장고에 ${db.stock.length}가지` : '냉장고가 비었어요';
     case 'shop': return left ? `살 것 ${left}개` : '살 것 없음';
     case 'supply': return low ? `떨어져 가는 것 ${low}개` : '생필품 넉넉해요';
@@ -549,7 +549,6 @@ function setTab(t) {
   st.tab = t; st.sub[g] = t; st.q = '';
   $('#q').value = ''; $('#search').classList.remove('on');
   $('#search').hidden = t === 'home' || t === 'set' || t === 'cal' || t === 'todo' || t === 'money';
-  $('#gear').hidden = t !== 'home';
   if (t === 'set') refreshPush();
   $$('[data-view]').forEach(s => { s.hidden = s.dataset.view !== t; });
   $$('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
@@ -665,6 +664,19 @@ function rHome() {
     out.push(block('money', `이번 달 지출 ${won(spent)}`, pots));
   }
   return out.join('') || '<p class="none">오늘은 챙길 게 없어요</p>';
+}
+
+function swipe(dir) {
+  const t = st.tab;
+  if (t === 'cal') { const d = new Date(st.ym[0], st.ym[1] + dir, 1); st.ym = [d.getFullYear(), d.getMonth()]; render(); }
+  else if (t === 'money') { const d = new Date(st.mm[0], st.mm[1] + dir, 1); st.mm = [d.getFullYear(), d.getMonth()]; render(); }
+  else if (groupOf(t) === 'house') {
+    const g = NAV.house, i = g.indexOf(t) + dir;
+    if (i < 0 || i >= g.length) return;
+    setTab(g[i]);
+  } else return;
+  const sec = $(`[data-view="${st.tab}"]`);
+  sec.classList.remove('sl', 'sr'); void sec.offsetWidth; sec.classList.add(dir > 0 ? 'sl' : 'sr');
 }
 
 let toastT;
@@ -969,7 +981,6 @@ function wire() {
       return r && payRule(r, ym);
     }
     if ((b = q('[data-rule]'))) { const r = db.rule.find(x => x.id === b.dataset.rule); return r && ruleSheet(r, e); }
-    if (q('#gear')) return setTab('set');
     if (q('#pushBtn')) return togglePush();
     if (q('#newRule')) return ruleSheet(null, e);
     if (q('#csvBtn')) return $('#csvFile').click();
@@ -1001,6 +1012,26 @@ function wire() {
   window.addEventListener('online', poll);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
+  document.addEventListener('input', e => {
+    const l = e.target.type === 'time' && e.target.closest('.time');
+    if (l) l.classList.toggle('has', !!e.target.value);
+  });
+
+  // 옆으로 밀기: 달력과 가계부는 달을 넘기고, 살림은 옆 화면으로 간다
+  let sx = null, sy = 0, s0 = 0;
+  const app = $('#app');
+  app.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1 || cur || e.target.closest('input, textarea, nav')) { sx = null; return; }
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; s0 = Date.now();
+  }, { passive: true });
+  app.addEventListener('touchend', e => {
+    if (sx === null) return;
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    sx = null;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.8 || Date.now() - s0 > 700) return;
+    swipe(dx < 0 ? 1 : -1);
+  }, { passive: true });
+
   $('#q').addEventListener('input', e => { st.q = e.target.value.trim(); render(); });
 
   document.addEventListener('submit', e => {
@@ -1015,6 +1046,7 @@ function wire() {
     put(kind, { id: crypto.randomUUID(), ...it });
     if (kind === 'shop') noteShop(it.name);
     f.reset();
+    $$('.time', f).forEach(l => l.classList.remove('has'));
     f.text.focus();
   });
 

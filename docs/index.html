@@ -34,9 +34,6 @@
 <div id="app" hidden>
   <header>
     <h1 id="title"></h1>
-    <button type="button" id="gear" aria-label="설정" hidden>
-      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3.5 7h9M17.5 7h3M3.5 12h3M11.5 12h9M3.5 17h8M16.5 17h4"/><circle cx="15" cy="7" r="2.3"/><circle cx="9" cy="12" r="2.3"/><circle cx="14" cy="17" r="2.3"/></svg>
-    </button>
     <div class="search" id="search">
       <input id="q" type="search" placeholder="찾기" aria-label="찾기">
       <button id="qBtn" type="button" aria-label="찾기">
@@ -109,7 +106,7 @@
     <h2 id="dayTitle"></h2>
     <form class="add" data-add="cal">
       <input name="text" placeholder="일정" autocomplete="off" enterkeyhint="done" required>
-      <input name="time" type="time" aria-label="시간">
+      <label class="time"><input name="time" type="time" aria-label="시간"><span>시간</span></label>
       <button class="main mag">추가</button>
     </form>
     <ul id="l-cal" data-kind="cal"></ul>
@@ -182,6 +179,7 @@
     <button type="button" data-nav="house"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2.5"/><path d="M6 10h12M9.5 6v1.5M9.5 13v3"/></svg><span>살림</span><em id="n-house"></em></button>
     <button type="button" data-nav="plan"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="4" y="5" width="16" height="15.5" rx="2.5"/><path d="M4 10h16M8.5 3v3.5M15.5 3v3.5M9 15.2l2 2 4-4"/></svg><span>계획</span><em id="n-plan"></em></button>
     <button type="button" data-nav="money"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.3 9.5l1.5 5.2L12 9.5l2.2 5.2 1.5-5.2"/></svg><span>가계부</span></button>
+    <button type="button" data-nav="me"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c0-3.1 2.4-5.3 5.5-5.3s5.5 2.2 5.5 5.3"/><circle cx="17.2" cy="9.5" r="2.3"/><path d="M17.5 14.7c1.9.4 3.2 2 3.2 4.3"/></svg><span>우리집</span></button>
   </nav>
 </div>
 
