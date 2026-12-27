@@ -54,7 +54,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px
 }
 @keyframes prog { from { transform: scaleX(0); } to { transform: scaleX(.92); } }
 .wide { display: block; width: 100%; margin-top: 18px; padding: 12px; }
-.clear { margin-top: 14px; font-weight: 400; opacity: var(--soft); color: var(--ink); }
+.link.clear { margin-top: 14px; font-weight: 400; opacity: var(--soft); color: var(--ink); }
 
 /* 묶음: 바탕보다 밝은 면에 담아 나눈다. 테두리는 두르지 않는다 */
 .card { background: var(--white); border-radius: 16px; padding: 14px 16px; margin: 12px 0; }
@@ -219,18 +219,19 @@ nav {
   width: min(calc(100% - 24px), 456px);
   display: grid; grid-template-columns: repeat(5, 1fr);
   padding: 5px; border-radius: 999px; z-index: 5;
-  background: color-mix(in srgb, var(--white) 52%, transparent);
-  -webkit-backdrop-filter: blur(22px) saturate(1.8); backdrop-filter: blur(22px) saturate(1.8);
-  box-shadow: 0 6px 26px rgb(0 0 0 / .16), 0 0 0 1px rgb(0 0 0 / .04);
+  /* 유리: 뒤가 많이 비치고, 위쪽 가장자리에 밝은 빛이 돈다 */
+  background: color-mix(in srgb, var(--white) 26%, transparent);
+  -webkit-backdrop-filter: blur(26px) saturate(2) brightness(1.06); backdrop-filter: blur(26px) saturate(2) brightness(1.06);
+  box-shadow: 0 10px 34px rgb(0 0 0 / .16), inset 0 1px 0 rgb(255 255 255 / .75), inset 0 0 0 1px rgb(255 255 255 / .38), 0 0 0 .5px rgb(0 0 0 / .08);
 }
 nav button { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 0 5px; font-size: 11px; font-weight: 600; white-space: nowrap; }
 nav button.on { color: var(--red); }
 nav svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 nav svg .dot { fill: currentColor; stroke: none; }
 nav em { position: absolute; top: 2px; left: calc(50% + 12px); font-style: normal; font-size: 13px; font-weight: 700; color: var(--warn, var(--red)); }
-.glide { position: absolute; top: 5px; bottom: 5px; left: 5px; width: calc((100% - 10px) / 5); border-radius: 999px; background: color-mix(in srgb, var(--ink) 9%, transparent); transition: transform .38s cubic-bezier(.3, 1.35, .5, 1); }
-[data-theme="gim"] nav { background: color-mix(in srgb, var(--field) 55%, transparent); box-shadow: 0 6px 26px rgb(0 0 0 / .5), 0 0 0 1px rgb(255 255 255 / .1); }
-[data-theme="gim"] .glide { background: rgb(255 255 255 / .12); }
+.glide { position: absolute; top: 5px; bottom: 5px; left: 5px; width: calc((100% - 10px) / 5); border-radius: 999px; background: color-mix(in srgb, var(--white) 62%, transparent); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .6), 0 1px 6px rgb(0 0 0 / .1); transition: transform .38s cubic-bezier(.3, 1.35, .5, 1); }
+[data-theme="gim"] nav { background: color-mix(in srgb, var(--field) 32%, transparent); box-shadow: 0 10px 34px rgb(0 0 0 / .5), inset 0 1px 0 rgb(255 255 255 / .16), inset 0 0 0 1px rgb(255 255 255 / .08); }
+[data-theme="gim"] .glide { background: rgb(255 255 255 / .14); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12); }
 
 /* 추가 버튼: 어느 화면에서든 오른쪽 아래 같은 자리에 떠 있다(사용자가 당근 앱의 글쓰기 버튼을 골랐다) */
 #fab {
@@ -322,7 +323,7 @@ nav em { position: absolute; top: 2px; left: calc(50% + 12px); font-style: norma
 .miss { margin-top: 18px; }
 
 #toast {
-  position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 20;
+  position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 20;
   transform: translate(-50%, 12px); opacity: 0; pointer-events: none;
   background: var(--ink); color: var(--white); padding: 10px 16px; border-radius: 8px;
   white-space: nowrap; transition: opacity .2s, transform .2s;
