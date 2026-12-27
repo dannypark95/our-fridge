@@ -61,8 +61,18 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px
 .card { background: var(--white); border-radius: 16px; padding: 14px 16px; margin: 12px 0; }
 .card h2 { margin: 0 0 8px; }
 .card ul, #sheet ul { background: none; padding: 0; margin: 0; border-radius: 0; }
-#app ul:not(:empty) { background: var(--white); border-radius: 16px; padding: 4px 16px; margin: 12px 0; }
-#app .card ul:not(:empty) { background: none; padding: 0; margin: 0; }
+.emo { flex: none; width: 30px; text-align: center; font-size: 23px; line-height: 1; }
+.sug .emo { display: inline-block; width: auto; font-size: 18px; margin-right: 5px; vertical-align: -2px; }
+/* 목록: 줄마다 밝은 면이고, 묶음의 처음과 끝만 모서리를 둥글린다. 분류 이름(.head)은 면 밖, 묶음 위에 놓인다 */
+#app ul:not(:empty) { margin: 12px 0; }
+#app ul > li[data-id], #app ul > li.none, #app ul > li.sk { background: var(--white); padding-left: 16px; padding-right: 16px; }
+#app ul > li.sk { background: var(--field); }
+#app ul > li:first-child, #app ul > .head + li { border-top-left-radius: 16px; border-top-right-radius: 16px; padding-top: 13px; }
+#app ul > li:last-child, #app ul > li:has(+ .head) { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; padding-bottom: 13px; }
+#app ul > li.head { background: none; border-radius: 0; padding: 20px 4px 8px; }
+#app ul > li.head:first-child { padding-top: 6px; }
+#app .card ul:not(:empty) { margin: 0; }
+#app .card ul > li[data-id] { background: none; padding-left: 0; padding-right: 0; border-radius: 0; }
 #grid, #week { background: var(--white); border-radius: 16px; padding: 12px 6px 8px; }
 .add input, .search input, #login input { background: var(--white); }
 .ic { fill: none; stroke: var(--red); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -118,7 +128,7 @@ li { display: flex; align-items: center; gap: 12px; padding: 9px 0; min-height: 
 .txt small { display: block; font-size: 14px; }
 .txt small:empty { display: none; }
 .qty { flex: none; font-size: 17px; }
-.head { font-size: 17px; padding-top: 22px; min-height: 0; }
+.head { font-size: 16px; min-height: 0; opacity: var(--soft); }
 .none { opacity: var(--soft); }
 li.done .txt { text-decoration: line-through; opacity: var(--soft); }
 ul.arrive li { animation: arrive .36s ease-out both; }
@@ -359,7 +369,16 @@ html.lock, html.lock body { overflow: hidden; overscroll-behavior: none; }
 .acts .main { padding: 11px 24px; }
 .acts button:not(.main) { font-weight: 600; padding: 10px 0; }
 .acts .del { margin-left: auto; color: var(--warn, var(--red)); }
-.main.danger { background: var(--warn, var(--red)); color: #fff; }
+.main.danger { background: #e2432c; color: #fff; }
+/* 지우기 전에 묻는 창 */
+.ask { text-align: center; padding: 4px 0 calc(20px + env(safe-area-inset-bottom)); }
+.askic { display: inline-grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: color-mix(in srgb, #e2432c 14%, transparent); color: #e2432c; margin-bottom: 14px; }
+.askic svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ask h2 { overflow-wrap: anywhere; }
+.ask p { margin-top: 6px; font-size: 15px; }
+.pair { display: flex; gap: 10px; margin-top: 22px; }
+.pair button { flex: 1; padding: 14px; border-radius: 12px; font-size: 17px; font-weight: 700; }
+.pair .plain { background: var(--field); }
 .serve { display: flex; align-items: center; gap: 16px; margin: 18px 0 6px; font-weight: 600; }
 .serve button { width: 36px; height: 36px; border-radius: 8px; background: var(--field); font-size: 20px; line-height: 1; }
 .ing li { min-height: 0; padding: 5px 0; justify-content: space-between; }

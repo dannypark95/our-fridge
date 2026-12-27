@@ -214,7 +214,7 @@ function rStock() {
     const e = okDate(x.exp) ? expText(x.exp) : null;
     const rest = [e && !e[1] ? e[0] : '', st.place === '전체' ? x.place : '', x.memo].filter(Boolean).map(esc).join(' · ');
     const hot = e && e[1] ? `<span class="red">${esc(e[0])}</span>${rest ? '<span class="soft"> · </span>' : ''}` : '';
-    return `<li data-id="${esc(x.id)}"><button type="button" class="txt" data-do="edit"><b>${esc(x.name)}</b><small>${hot}${rest ? `<span class="soft">${rest}</span>` : ''}</small></button><span class="qty">${esc(x.qty)}</span></li>`;
+    return `<li data-id="${esc(x.id)}">${emo(x.name, '🍽️')}<button type="button" class="txt" data-do="edit"><b>${esc(x.name)}</b><small>${hot}${rest ? `<span class="soft">${rest}</span>` : ''}</small></button><span class="qty">${esc(x.qty)}</span></li>`;
   }).join('') || empty('아직 없어요. 아래 + 를 눌러 넣어 보세요', 'stock');
 }
 
@@ -226,7 +226,7 @@ function shopStores() {
 }
 function rShop() {
   const a = db.shop.filter(x => match(x.name)).sort((x, y) => (!!x.done - !!y.done) || ((x.at || 0) - (y.at || 0)));
-  const row = x => `<li data-id="${esc(x.id)}" class="${x.done ? 'done' : ''}"><button type="button" class="chk ${x.done ? 'on' : ''} ${pulse === x.id ? 'squash' : ''}" data-do="check" aria-label="샀어요"></button><button type="button" class="txt" data-do="edit"><b>${esc(x.name)}</b><small class="soft">${x.kind === 'supply' ? '생필품' : ''}</small></button></li>`;
+  const row = x => `<li data-id="${esc(x.id)}" class="${x.done ? 'done' : ''}"><button type="button" class="chk ${x.done ? 'on' : ''} ${pulse === x.id ? 'squash' : ''}" data-do="check" aria-label="샀어요"></button>${emo(x.name, x.kind === 'supply' ? '📦' : '🍽️')}<button type="button" class="txt" data-do="edit"><b>${esc(x.name)}</b><small class="soft">${x.kind === 'supply' ? '생필품' : ''}</small></button></li>`;
   const groups = shopStores().map(s => [s, a.filter(x => x.store === s)]).concat([['어디서든', a.filter(x => !x.store)]]);
   const shown = groups.filter(g => g[1].length);
   // 가게를 하나도 안 정했으면 머리글 없이 한 묶음으로 보여 준다
@@ -246,7 +246,7 @@ function rSupply() {
     .sort((x, y) => ((rank[x.st] ?? 2) - (rank[y.st] ?? 2)) || String(x.name).localeCompare(String(y.name), 'ko'));
   const row = x => {
     const s = ST[x.st] ? x.st : 'ok';
-    return `<li data-id="${esc(x.id)}"><button type="button" class="txt" data-do="edit"><b>${esc(x.name)}</b><small class="soft">${esc(x.memo)}</small></button><button type="button" class="state ${s === 'none' ? 'out' : s} ${pulse === x.id ? 'squash' : ''}" data-do="cycle" aria-label="${ST[s]}">${jar(s)}</button></li>`;
+    return `<li data-id="${esc(x.id)}">${emo(x.name, '📦')}<button type="button" class="txt" data-do="edit"><b>${esc(x.name)}</b><small class="soft">${esc(x.memo)}</small></button><button type="button" class="state ${s === 'none' ? 'out' : s} ${pulse === x.id ? 'squash' : ''}" data-do="cycle" aria-label="${ST[s]}">${jar(s)}</button></li>`;
   };
   return supplyCats().map(c => {
     const items = a.filter(x => supplyCat(x) === c);
@@ -1175,6 +1175,25 @@ function supplyCats() {
   const used = new Set(db.supply.map(supplyCat)), base = Object.keys(SUPPLY_CATS);
   return base.filter(c => used.has(c)).concat([...used].filter(c => !base.includes(c)).sort((a, b) => a.localeCompare(b, 'ko')));
 }
+// 항목 옆에 붙는 그림. 이름에 아래 낱말이 들어 있으면 그 그림을 쓰고(긴 낱말 먼저), 없으면 종류별 기본 그림을 쓴다
+const EMO = {
+  우유: '🥛', 계란: '🥚', 달걀: '🥚', 두부: '🫘', 요거트: '🍨', 요구르트: '🍨', 치즈: '🧀', 버터: '🧈', 김치: '🥬', 콩나물: '🌱', 숙주: '🌱',
+  시금치: '🥬', 상추: '🥬', 배추: '🥬', 깻잎: '🌿', 오이: '🥒', 애호박: '🥒', 대파: '🌿', 파: '🌿', 양파: '🧅', 감자: '🥔', 고구마: '🍠',
+  마늘: '🧄', 당근: '🥕', 버섯: '🍄', 토마토: '🍅', 사과: '🍎', 바나나: '🍌', 귤: '🍊', 오렌지: '🍊', 딸기: '🍓', 포도: '🍇', 수박: '🍉', 복숭아: '🍑',
+  닭: '🍗', 돼지고기: '🥓', 삼겹살: '🥓', 소고기: '🥩', 고기: '🥩', 생선: '🐟', 새우: '🦐', 햄: '🍖', 소시지: '🌭', 어묵: '🍢', 만두: '🥟',
+  밥: '🍚', 쌀: '🍚', 아이스크림: '🍦', 식빵: '🍞', 빵: '🍞', 베이글: '🥯', 주스: '🧃', 두유: '🧃', 라면: '🍜', 국수: '🍜', 김: '🍙',
+  참치: '🥫', 스팸: '🥫', 캔: '🥫', 생수: '💧', 물: '💧', 맥주: '🍺', 커피: '☕', 과자: '🍪', 초콜릿: '🍫',
+  휴지: '🧻', 키친타월: '🧻', 물티슈: '🧻', 샴푸: '🧴', 린스: '🧴', 바디워시: '🧴', 로션: '🧴', 치약: '🪥', 칫솔: '🪥', 비누: '🧼', 핸드워시: '🧼',
+  주방세제: '🫧', 세탁세제: '🧺', 섬유유연제: '🧺', 세제: '🫧', 수세미: '🧽', 고무장갑: '🧤', 지퍼백: '🛍️', 랩: '📦', 호일: '📦',
+  음식물봉투: '🗑️', 쓰레기봉투: '🗑️', 봉투: '🗑️', 건전지: '🔋', 마스크: '😷', 면봉: '🩹', 화장솜: '☁️', 생리대: '🩹', 면도: '🪒'
+};
+const EMO_KEYS = Object.keys(EMO).sort((a, b) => b.length - a.length);
+function emo(name, fallback) {
+  name = String(name || '');
+  const k = EMO_KEYS.find(k => name.includes(k));
+  return `<span class="emo" aria-hidden="true">${k ? EMO[k] : fallback}</span>`;
+}
+
 // 이름에 기본 목록의 이름이 들어 있으면 그 기본값을 쓴다("서울우유 1L" -> 우유)
 function presetOf(name) {
   name = String(name || '');
@@ -1211,7 +1230,7 @@ function refreshQ() {
   const kind = cur.kind, supply = kind === 'supply' || (kind === 'shop' && f.elements.kind && f.elements.kind.value === 'supply');
   box.innerHTML = suggest(kind, f.elements.text.value, supply).map(n => {
     const p = kind === 'stock' ? presetOf(n) : null;
-    return `<button type="button" data-fill="${esc(n)}">${esc(n)}${p && p[2] ? `<small>${p[1]} ${p[2]}일</small>` : ''}</button>`;
+    return `<button type="button" data-fill="${esc(n)}">${emo(n, supply ? '📦' : '🍽️')}${esc(n)}${p && p[2] ? `<small>${p[1]} ${p[2]}일</small>` : ''}</button>`;
   }).join('');
 }
 // 담기에 성공하면 true. 창은 하나 담으면 닫는다(사용자 요청: 담았는데 창이 남아 있으면 헷갈린다)
@@ -1285,8 +1304,12 @@ function splitQty(s) {
 // 산 것 정리: 식품은 냉장고로(기본 보관 장소와 기한), 생필품은 넉넉함으로. 쓴 돈을 적으면 가계부에 장보기로 들어간다
 // 지우기 전에 한 번 묻는다(사용자 요청). 지운 뒤에도 되돌리기는 뜬다
 function ask(text, yes, fn) {
-  sheet(`<h2>${esc(text)}</h2>
-    <div class="acts"><button type="button" class="main danger" data-act="yes">${esc(yes)}</button><button type="button" data-act="close">취소</button></div>`, null, {
+  sheet(`<div class="ask">
+      <span class="askic"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M4.5 7h15M9.5 7V5.2a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1V7M6.5 7l.9 11.6a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4L17.5 7M10 11v5M14 11v5"/></svg></span>
+      <h2>${esc(text)}</h2>
+      <p class="soft">지운 뒤 5초 동안은 되돌릴 수 있어요</p>
+      <div class="pair"><button type="button" class="plain" data-act="close">취소</button><button type="button" class="main danger" data-act="yes">${esc(yes)}</button></div>
+    </div>`, null, {
     yes: () => { fn(); },
     close: () => {}
   });
