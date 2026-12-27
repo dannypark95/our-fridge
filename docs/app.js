@@ -953,6 +953,7 @@ function swipe(dir, onGrid) {
     if (i < 0 || i >= g.length) return;
     setTab(g[i]);
   } else return;
+  haptic();
   const sec = $(`[data-view="${st.tab}"]`);
   sec.classList.remove('sl', 'sr'); void sec.offsetWidth; sec.classList.add(dir > 0 ? 'sl' : 'sr');
 }
@@ -1721,7 +1722,7 @@ function wire() {
   // 화면 전체에서 받는다. 내용이 짧은 화면의 빈 곳을 잡아도 동작해야 한다
   const app = document;
   app.addEventListener('touchstart', e => {
-    if (e.touches.length !== 1 || cur || $('#app').hidden || e.target.closest('li[data-id]') || e.target.closest('input, textarea, nav')) { sx = null; return; }
+    if (e.touches.length !== 1 || cur || $('#app').hidden || e.target.closest('#app ul > li:not(.head)') || e.target.closest('input, textarea, nav')) { sx = null; return; }
     sx = e.touches[0].clientX; sy = e.touches[0].clientY; s0 = Date.now();
     onGrid = !!e.target.closest('#grid');
   }, { passive: true });
