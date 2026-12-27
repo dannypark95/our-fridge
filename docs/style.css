@@ -266,6 +266,14 @@ nav em { position: absolute; top: 2px; left: calc(50% + 12px); font-style: norma
 #ptr.spin svg { animation: spin .7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* 줄을 왼쪽으로 밀면 나오는 수정·지우기 */
+li.sw { position: relative; overflow: hidden; }
+/* 줄 내용은 그대로 두고, 버튼이 오른쪽에서 덮으며 나온다. 이름이 밀려 나가면 무엇을 지우는지 알 수 없다 */
+li.sw.anim > .swipe { transition: transform .22s cubic-bezier(.2, .9, .3, 1); }
+.swipe { position: absolute; top: 0; right: 0; bottom: 0; width: 136px; display: flex; gap: 6px; padding: 4px 0 4px 8px; background: var(--white); transform: translateX(calc(100% + var(--dx, 0px))); }
+.swipe button { flex: 1; border-radius: 12px; font-weight: 600; font-size: 15px; background: var(--field); }
+.swipe [data-sw="del"] { background: var(--warn, var(--red)); color: #fff; }
+
 /* 옆으로 밀어 넘기기 */
 .sl { animation: sl .22s ease-out; }
 .sr { animation: sr .22s ease-out; }

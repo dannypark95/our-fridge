@@ -1203,6 +1203,20 @@ function splitQty(s) {
 }
 
 // 산 것 정리: 식품은 냉장고로(기본 보관 장소와 기한), 생필품은 넉넉함으로. 쓴 돈을 적으면 가계부에 장보기로 들어간다
+const TRAY = 136;
+let swiped = 0;
+function closeRows(except) {
+  $$('li.open').forEach(li => { if (li !== except) { li.classList.add('anim'); li.classList.remove('open'); li.style.setProperty('--dx', '0px'); } });
+}
+function rowAct(li, act) {
+  const kind = li.parentNode.dataset.kind, it = db[kind].find(x => x.id === li.dataset.id);
+  closeRows();
+  if (!it) return;
+  if (act === 'del') return undoable('지웠어요', () => del(kind, it.id));
+  if (kind === 'recipes') return recipeForm(it, null);
+  DO.edit(kind, it, null);
+}
+
 function tidy(ev) {
   const n = db.shop.filter(x => x.done).length;
   if (!n) return;
@@ -1238,6 +1252,10 @@ function wire() {
   $('#app').addEventListener('click', e => {
     const q = s => e.target.closest(s);
     let b;
+    if ((b = q('[data-sw]'))) return rowAct(b.closest('li'), b.dataset.sw);
+    // 줄을 밀어 놓은 상태에서 다른 곳을 누르면 닫기만 한다
+    if (Date.now() - swiped < 350) return;
+    if ($('li.open')) return closeRows();
     if ((b = q('[data-nav]'))) {
       const svg = b.querySelector('svg');
       svg.classList.remove('squash'); void svg.getBoundingClientRect(); svg.classList.add('squash');
@@ -1320,7 +1338,7 @@ function wire() {
   // 화면 전체에서 받는다. 내용이 짧은 화면의 빈 곳을 잡아도 동작해야 한다
   const app = document;
   app.addEventListener('touchstart', e => {
-    if (e.touches.length !== 1 || cur || $('#app').hidden || e.target.closest('input, textarea, nav')) { sx = null; return; }
+    if (e.touches.length !== 1 || cur || $('#app').hidden || e.target.closest('li[data-id]') || e.target.closest('input, textarea, nav')) { sx = null; return; }
     sx = e.touches[0].clientX; sy = e.touches[0].clientY; s0 = Date.now();
     onGrid = !!e.target.closest('#grid');
   }, { passive: true });
@@ -1370,6 +1388,40 @@ function wire() {
   $('#sheet').addEventListener('focusin', e => {
     if (e.target.matches('input, textarea')) setTimeout(() => e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350);
   });
+
+  // 목록의 줄을 왼쪽으로 밀면 수정·지우기가 나온다. 끝까지 밀면 바로 지운다(되돌리기 가능).
+  // 줄 위에서 시작한 옆 밀기는 줄의 것이고, 화면 넘기기는 줄 밖에서 시작했을 때만 한다
+  let rw = null;
+  document.addEventListener('touchstart', e => {
+    const li = !cur && e.touches.length === 1 && e.target.closest('#app ul[data-kind] > li[data-id]');
+    if (!li) { rw = null; if (!e.target.closest('.swipe')) closeRows(); return; }
+    closeRows(li);
+    rw = { li, x: e.touches[0].clientX, y: e.touches[0].clientY, base: li.classList.contains('open') ? -TRAY : 0, dx: 0, on: false };
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!rw) return;
+    const dx = e.touches[0].clientX - rw.x, dy = e.touches[0].clientY - rw.y;
+    if (!rw.on) {
+      if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.5) { if (Math.abs(dy) > 14) rw = null; return; }
+      rw.on = true;
+      if (!rw.li.querySelector('.swipe')) rw.li.insertAdjacentHTML('beforeend', '<span class="swipe"><button type="button" data-sw="edit">수정</button><button type="button" data-sw="del">지우기</button></span>');
+      rw.li.classList.add('sw');
+      rw.li.classList.remove('anim');
+    }
+    rw.dx = Math.max(-rw.li.offsetWidth, Math.min(0, rw.base + dx));
+    rw.li.style.setProperty('--dx', rw.dx + 'px');
+  }, { passive: true });
+  document.addEventListener('touchend', () => {
+    if (!rw || !rw.on) { rw = null; return; }
+    const { li, dx } = rw;
+    rw = null;
+    swiped = Date.now();
+    li.classList.add('anim');
+    if (dx < -li.offsetWidth * 0.62) return rowAct(li, 'del');
+    const open = dx < -TRAY / 2;
+    li.classList.toggle('open', open);
+    li.style.setProperty('--dx', open ? -TRAY + 'px' : '0px');
+  }, { passive: true });
 
   // 맨 위에서 아래로 당기면 새로 고친다. 홈 화면 앱에는 새로 고침 버튼이 없어서 넣었다.
   // 화면을 통째로 다시 불러와 새 내용과 새 버전을 함께 받고, 보던 화면으로 돌아온다
