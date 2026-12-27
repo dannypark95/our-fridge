@@ -57,11 +57,15 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method" }, 405);
   const body = await req.json().catch(() => ({}));
   let msg: Msg | null = null;
-  let skip = "", only = "";
+  let skip = "", only = "", toWho = "";
 
   const secret = Deno.env.get("CRON_SECRET") || "";
   if (secret && req.headers.get("x-cron-secret") === secret) {
-    msg = await morning();
+    // 예약 비밀 값을 아는 쪽(데이터베이스 안의 예약, 나중에 Home Assistant)은 한 사람에게 한 줄을 보낼 수 있다
+    if (body.kind === "say" && body.text) {
+      msg = { title: "우리집 냉장고", body: String(body.text).slice(0, 180), tag: "say" };
+      toWho = String(body.who || "");
+    } else msg = await morning();
   } else {
     const token = (req.headers.get("authorization") || "").replace(/^Bearer /i, "");
     const { data } = await admin.auth.getUser(token);
@@ -82,10 +86,10 @@ Deno.serve(async (req) => {
   }
   if (!msg) return json({ sent: 0 });
 
-  const { data: subs } = await admin.from("push_subs").select("endpoint,p256dh,auth");
+  const { data: subs } = await admin.from("push_subs").select("endpoint,p256dh,auth,who");
   let sent = 0;
   for (const s of subs || []) {
-    if (s.endpoint === skip || (only && s.endpoint !== only)) continue;
+    if (s.endpoint === skip || (only && s.endpoint !== only) || (toWho && s.who !== toWho)) continue;
     try {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(msg));
       sent++;
