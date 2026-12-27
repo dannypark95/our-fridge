@@ -226,7 +226,7 @@ function rRecipes() {
 }
 
 function calRow(x, withDate) {
-  const sub = [withDate ? nice(x.date) : '', niceTime(x.time), x.who, x.memo].filter(Boolean).map(esc).join(' · ');
+  const sub = [withDate ? nice(x.date) : '', niceTime(x.time), x.place, x.who, x.memo].filter(Boolean).map(esc).join(' · ');
   return `<li data-id="${esc(x.id)}"><button type="button" class="txt" data-do="edit"><b>${esc(x.title)}</b><small class="soft">${sub}</small></button>${x.who === '같이' ? db.fam.map(f => face(f.face, 26)).join('') : faceOf(x.who, 30)}</li>`;
 }
 
@@ -701,7 +701,7 @@ function rHome() {
   const byTime = (a, b) => String(a.time || '').localeCompare(String(b.time || ''));
   const ev = db.cal.filter(x => x.date === t).sort(byTime);
   const nx = db.cal.filter(x => okDate(x.date) && x.date > t).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : byTime(a, b))[0];
-  if (ev.length) out.push(block('cal', `오늘 일정 ${ev.length}개`, ev.map(x => line(x.title, niceTime(x.time))).join('')));
+  if (ev.length) out.push(block('cal', `오늘 일정 ${ev.length}개`, ev.map(x => line(x.title, [niceTime(x.time), x.place].filter(Boolean).join(' · '))).join('')));
   else if (nx) out.push(block('cal', '다가오는 일정', line(nx.title, nice(nx.date))));
 
   const td = db.todo.filter(x => !x.done && okDate(x.due) && x.due <= t).sort(todoSort);
@@ -882,11 +882,16 @@ function supplySheet(it, ev) {
 
 function calSheet(it, ev) {
   const isNew = !it;
-  it = it || { id: crypto.randomUUID(), title: '', date: st.day, time: '', memo: '', who: '같이' };
+  it = it || { id: crypto.randomUUID(), title: '', date: st.day, time: '', memo: '', who: '같이', place: '' };
+  // 전에 적었던 장소를 최근 순으로 다섯 개까지 바로 고를 수 있게 한다
+  const places = [...new Set(db.cal.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).map(x => String(x.place || '').trim()).filter(Boolean))].filter(p => p !== it.place).slice(0, 5);
   sheet(`<h2>${isNew ? '일정 추가' : esc(it.title)}</h2>
     ${field('일정', 'title', it.title, 'required enterkeyhint="done"')}
     <div class="two">${field('날짜', 'date', okDate(it.date), 'type="date" required')}${field('시간', 'time', it.time, 'type="time"')}</div>
     ${whoPick(it.who)}
+    ${field('장소', 'place', it.place || '', 'maxlength="40" placeholder="병원 이름, 식당, 부모님 댁"')}
+    ${places.length ? `<div class="quick">${places.map(p => `<button type="button" data-place="${esc(p)}">${esc(p)}</button>`).join('')}</div>` : ''}
+    ${it.place ? `<div class="links"><a href="https://map.naver.com/p/search/${encodeURIComponent(it.place)}" target="_blank" rel="noopener noreferrer">네이버 지도</a><a href="https://map.kakao.com/?q=${encodeURIComponent(it.place)}" target="_blank" rel="noopener noreferrer">카카오맵</a></div>` : ''}
     ${field('메모', 'memo', it.memo)}
     ${isNew ? '<div class="acts"><button class="main mag">추가</button><button type="button" data-act="close">닫기</button></div>' : ACTS()}`, ev, {
     save: v => { if (v.title.trim()) put('cal', { ...it, ...v, title: v.title.trim() }); },
@@ -1309,6 +1314,8 @@ function wire() {
 
   $('#dim').addEventListener('click', e => {
     if (e.target.id === 'dim') return closeSheet();
+    const pl = e.target.closest('[data-place]');
+    if (pl) { $('#sheet input[name=place]').value = pl.dataset.place; return; }
     const d = e.target.closest('[data-days]');
     if (d) { const inp = $('#sheet input[type=date]');
       inp.value = d.dataset.days ? plus(Number(d.dataset.days)) : '';
