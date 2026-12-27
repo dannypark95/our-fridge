@@ -368,6 +368,7 @@ const HOLI = new Set(('2026-12-25 2027-01-01 2027-02-08 2027-02-09 2027-03-01 20
 function offDay(d) { return d.getDay() === 0 || d.getDay() === 6 || HOLI.has(ymd(d)); }
 function ymKey(ym) { const d = new Date(ym[0], ym[1], 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
 // 들어오는 돈(월급)은 그날이 주말이나 공휴일이면 앞 평일로 당긴다. 나가는 돈은 그대로 둔다
+const CARD_DAY = 12; // 카드값이 빠져나가는 날(지난달 1일~말일에 쓴 것)
 function ruleDate(r, ym) {
   const last = new Date(ym[0], ym[1] + 1, 0).getDate();
   const d = new Date(ym[0], ym[1], Math.min(Math.max(1, Number(r.day) || 1), last));
@@ -530,20 +531,27 @@ function rMoney() {
       return `<button type="button" class="potrow" data-pot="${esc(p.id)}"><span class="row"><b>${esc(p.name)}</b></span><strong class="${left < 0 ? 'red' : ''}">${left < 0 ? won(-left) + ' 넘음' : won(left) + ' 남음'}</strong><span class="bar ${pct(used, lim) >= 80 ? 'hot' : ''}"><i data-w="${pct(used, lim)}"></i></span><small class="soft">${won(lim)} 중 ${won(used)} 씀</small></button>`;
     }
     // 정해진 금액이 없는 통장(월급): 이번 달 들어온 돈에서 쓴 돈을 뺀 남은 돈을 크게, 그 옆에 다음 들어오는 날까지 며칠인지
-    const pin = sum(inc.filter(x => x.pot === p.id)), pout = sum(out.filter(x => x.pot === p.id)), left = pin - pout;
+    // 카드가 1일~말일 기준이라 달력 한 달로 본다. 아직 안 들어온 월급도 이번 달 몫으로 미리 넣어 셈한다
+    const pin = sum(inc.filter(x => x.pot === p.id)), pout = sum(out.filter(x => x.pot === p.id));
     const ru = db.rule.find(r => r.type === 'in' && r.pot === p.id) || db.rule.find(r => r.type === 'in' && !r.pot);
-    let hint = '', per = '';
-    if (isNow && ru) {
-      if (!ruleDone(ru, nowYm)) {
+    const ahead = ymKey(st.mm) >= ymKey(nowYm);
+    // 월급날이 지났는데 안 적혀 있으면 손으로 적었을 수 있으니 미리 넣지 않는다
+    const due = ru && ahead && !ruleDone(ru, st.mm) && gap(ruleDate(ru, st.mm)) >= 0 ? Number(ru.amt) || 0 : 0;
+    const have = pin + due, left = have - pout;
+    let hint = '', per = '', bill = '';
+    if (isNow) {
+      if (ru && !ruleDone(ru, nowYm)) {
         const g = gap(ruleDate(ru, nowYm));
-        hint = g > 0 ? `${esc(ru.name)}까지 ${g}일` : g === 0 ? `오늘 ${esc(ru.name)} 들어오는 날` : `${esc(ru.name)} 아직 안 적었어요`;
-      } else {
-        const g = gap(ruleDate(ru, [nowYm[0], nowYm[1] + 1]));
-        if (g > 0) { hint = `다음 ${esc(ru.name)}까지 ${g}일`; if (left > 0) per = `남은 돈으로 하루 ${won(Math.floor(left / g / 1000) * 1000)}꼴`; }
+        hint = g > 0 ? `${esc(ru.name)}까지 ${g}일` : g === 0 ? `오늘 ${esc(ru.name)} 들어오는 날` : pin ? '' : `${esc(ru.name)} 아직 안 적었어요`;
       }
+      const days = new Date(nowYm[0], nowYm[1] + 1, 0).getDate() - now.getDate() + 1;
+      if (have && left > 0) per = `말일까지 하루 ${won(Math.floor(left / days / 1000) * 1000)}꼴`;
+      const last = sum(db.money.filter(x => x.type !== 'in' && x.pot === p.id && inMonth(x, [pd.getFullYear(), pd.getMonth()])));
+      if (last && now.getDate() <= CARD_DAY) bill = `${CARD_DAY}일에 카드값 약 ${won(last)} 나가요`;
     }
-    const big = pin ? (left < 0 ? won(-left) + ' 모자람' : won(left) + ' 남음') : won(pout) + ' 씀';
-    return `<button type="button" class="potrow" data-pot="${esc(p.id)}"><span class="row"><b>${esc(p.name)}</b><small class="soft">${hint}</small></span><strong class="${pin && left < 0 ? 'red' : ''}">${big}</strong>${pin ? `<span class="bar ${pct(pout, pin) >= 80 ? 'hot' : ''}"><i data-w="${pct(pout, pin)}"></i></span><span class="io"><span class="plus">+${won(pin)} 들어옴</span><span>${won(pout)} 씀</span></span>${per ? `<small class="soft">${per}</small>` : ''}` : ''}</button>`;
+    const big = have ? (left < 0 ? won(-left) + ' 모자람' : won(left) + ' 남음') : won(pout) + ' 씀';
+    const io = [pin ? `<span class="plus">+${won(pin)} 들어옴</span>` : '', due ? `<span class="plus">+${won(due)} 들어올 돈</span>` : ''].filter(Boolean).join('') || '';
+    return `<button type="button" class="potrow" data-pot="${esc(p.id)}"><span class="row"><b>${esc(p.name)}</b><small class="soft">${hint}</small></span><strong class="${have && left < 0 ? 'red' : ''}">${big}</strong>${have ? `<span class="bar ${pct(pout, have) >= 80 ? 'hot' : ''}"><i data-w="${pct(pout, have)}"></i></span><span class="io">${io}<span>${won(pout)} 씀</span></span>` : ''}${per ? `<small class="soft">${per}</small>` : ''}${bill ? `<small class="soft">${bill}</small>` : ''}</button>`;
   }).join('') + (db.pot.length ? '</div>' : '');
 
   if (db.rule.length) {
