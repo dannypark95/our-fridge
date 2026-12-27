@@ -664,8 +664,8 @@ function setTab(t) {
 /* 가족과 프로필 그림. 그림은 직접 그린 것만 쓴다(기본 이모지 아님) */
 const FACE_SHAPES = {
   tomato: '<circle cx="20" cy="23" r="14" fill="#e8503a"/><path d="M20 11c-2-3-5-4-7-3 2 1 3 2 4 4-2 0-4 1-5 2 3 1 6 0 8-1 2 1 5 2 8 1-1-1-3-2-5-2 1-2 2-3 4-4-2-1-5 0-7 3z" fill="#3f9b57"/>',
-  egg: '<path d="M12 3.8c3.2 0 5.8 5 5.8 9.2a5.8 5.8 0 0 1-11.6 0c0-4.2 2.6-9.2 5.8-9.2z" fill="#fdeccf"/><path d="M9.5 12.5c0-1.5.7-3 1.5-4"/>',
-  tofu: '<path d="M4.5 10.5 8 7h11.5L16 10.5z" fill="#fffdf5"/><path d="M16 10.5 19.5 7v8L16 18.5z" fill="#f1e2bb"/><rect x="4.5" y="10.5" width="11.5" height="8" rx="1" fill="#fff3d6"/>',
+  egg: '<ellipse cx="20" cy="22" rx="12.5" ry="15" fill="#fff4dc" stroke="#e6d3ab" stroke-width="1.2"/>',
+  tofu: '<rect x="6.5" y="9" width="27" height="25" rx="8" fill="#fbf6ea" stroke="#e3d8bf" stroke-width="1.2"/>',
   peach: '<path d="M20 36c-9 0-14-6-14-13 0-6 4-10 8.500-10 2.500 0 4.200 1 5.500 2.600 1.300-1.600 3-2.600 5.500-2.600C30 13 34 17 34 23c0 7-5 13-14 13z" fill="#ffb1a3"/><path d="M21 12c0-4 3-7 7-7 0 4-3 7-7 7z" fill="#58a55c"/>',
   broccoli: '<circle cx="12" cy="17" r="8" fill="#4f9d58"/><circle cx="28" cy="17" r="8" fill="#4f9d58"/><circle cx="20" cy="12" r="8.500" fill="#4f9d58"/><circle cx="20" cy="24" r="12" fill="#62b36a"/>',
   bread: '<path d="M8 16a7 7 0 0 1 7-7h10a7 7 0 0 1 7 7c0 2-1 3.500-2.500 4.500V31a3.500 3.500 0 0 1-3.500 3.500H14A3.500 3.500 0 0 1 10.500 31V20.500C9 19.500 8 18 8 16z" fill="#f4d19c" stroke="#d6a763" stroke-width="1.200"/>',
@@ -1179,8 +1179,8 @@ function supplyCats() {
 // 새 그림을 넣을 때도 같은 굵기와 같은 색 묶음을 쓴다
 const PICS = {
   milk: '<path d="M8.5 8.5 10 4.5h4l1.5 4V20h-7z" fill="#e3effc"/><path d="M8.5 8.5h7M12 4.5v4"/><rect x="10.2" y="12" width="3.6" height="4" rx="0.8" fill="#ffffff"/>',
-  egg: '<path d="M12 4c3 0 5.5 4.8 5.5 8.8a5.5 5.5 0 0 1-11 0C6.5 8.8 9 4 12 4z" fill="#fdeccf"/>',
-  tofu: '<rect x="4.5" y="8.5" width="15" height="10.5" rx="2.5" fill="#fff8e8"/><path d="M4.5 12.5h15M8 15.5h.010M12 15.5h.010M16 15.5h.010"/>',
+  egg: '<path d="M12 3.8c3.2 0 5.8 5 5.8 9.2a5.8 5.8 0 0 1-11.6 0c0-4.2 2.6-9.2 5.8-9.2z" fill="#fdeccf"/><path d="M9.5 12.5c0-1.5.7-3 1.5-4"/>',
+  tofu: '<path d="M4.5 10.5 8 7h11.5L16 10.5z" fill="#fffdf5"/><path d="M16 10.5 19.5 7v8L16 18.5z" fill="#f1e2bb"/><rect x="4.5" y="10.5" width="11.5" height="8" rx="1" fill="#fff3d6"/>',
   yogurt: '<path d="M14.5 9 17 3.5"/><path d="M7 9h10l-1.2 10a1.5 1.5 0 0 1-1.5 1.3H9.7a1.5 1.5 0 0 1-1.5-1.3z" fill="#fde3ef"/><path d="M6 9h12"/><circle cx="12" cy="14.6" r="2" fill="#ffffff"/>',
   cheese: '<path d="M3.5 15 14 6l6.5 9v4h-17z" fill="#fde58a"/><path d="M3.5 15h17"/><circle cx="9" cy="17" r="1"/><circle cx="13" cy="11.5" r="1.2"/><circle cx="16.5" cy="17" r="0.9"/>',
   butter: '<path d="M5 11l2-3h11l2.5 3" fill="#fff6d6"/><rect x="3.5" y="11" width="17" height="7.5" rx="1.5" fill="#fff0b8"/><path d="M8.5 11v7.5"/>',
