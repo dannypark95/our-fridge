@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; connect-src https://*.supabase.co; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; connect-src https://*.supabase.co; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#ffffff">
@@ -155,7 +155,10 @@
     <div id="dash"></div>
     <ul id="l-money" data-kind="money"></ul>
     <div class="seg">
+      <button type="button" class="link" id="newRule">매달 정해진 것 추가</button>
       <button type="button" class="link" id="newPot">카드·통장 추가</button>
+      <button type="button" class="link" id="csvBtn">파일로 넣기</button>
+      <input type="file" id="csvFile" accept=".csv,.txt,text/csv" hidden>
       <button type="button" class="link" id="me"></button>
     </div>
   </section>

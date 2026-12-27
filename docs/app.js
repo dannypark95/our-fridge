@@ -15,12 +15,23 @@ const NAV = { home: ['home'], house: ['shop', 'stock', 'supply', 'recipes'], pla
 const GROUPS = Object.keys(NAV);
 const groupOf = t => GROUPS.find(g => NAV[g].includes(t));
 const WD = '일월화수목금토';
-const blank = () => ({ stock: [], shop: [], supply: [], recipes: [], cal: [], money: [], pot: [], todo: [] });
+const blank = () => ({ stock: [], shop: [], supply: [], recipes: [], cal: [], money: [], pot: [], todo: [], rule: [] });
 
 let db = blank();
 let sess = null;
 try { sess = JSON.parse(localStorage.getItem('fridge.s')); } catch {}
-let rev = null, pending = 0, loaded = false, pulse = null, refreshing = null, arrived = false;
+let rev = null, loaded = false, pulse = null, refreshing = null, arrived = false;
+
+// 오프라인: 마지막으로 본 내용과 아직 못 올린 변경을 휴대폰에 둔다. 로그아웃하면 지운다
+let queue = [], flushing = false, warned = false;
+try { queue = JSON.parse(localStorage.getItem('fridge.q')) || []; } catch {}
+try {
+  const c = JSON.parse(localStorage.getItem('fridge.db'));
+  if (c && sess) { db = { ...blank(), ...c }; loaded = true; }
+} catch {}
+function saveLocal() {
+  try { localStorage.setItem('fridge.db', JSON.stringify(db)); localStorage.setItem('fridge.q', JSON.stringify(queue)); } catch {}
+}
 
 const st = { tab: 'home', sub: {}, place: '전체', shopKind: 'food', fav: 'all', q: '', day: today(), ym: null, mm: null, mtype: 'out', pot: '', tdue: 'today', twho: '', showDone: false };
 
@@ -63,18 +74,19 @@ async function api(path, opt = {}) {
     headers: { apikey: C.key, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json', ...(opt.headers || {}) }
   });
   if (r.status === 401) { signOut(); throw new Error('401'); }
-  if (!r.ok) throw new Error(await r.text());
+  if (!r.ok) throw Object.assign(new Error(await r.text()), { http: true });
   const txt = await r.text();
   return txt ? JSON.parse(txt) : null;
 }
 
 async function load() {
   const rows = await api('docs?select=kind,id,data');
-  if (pending) return;
+  if (queue.length || flushing) return;
   const n = blank();
   for (const r of rows) if (n[r.kind]) n[r.kind].push({ ...(r.data || {}), id: r.id });
   db = n;
   loaded = true;
+  saveLocal();
   render();
   // 처음 한 번만 이 휴대폰 주인을 묻는다. 누가 했는지 남기는 데 쓴다
   try {
@@ -83,18 +95,43 @@ async function load() {
 }
 
 async function poll() {
-  if (!sess || document.hidden || pending) return;
+  if (!sess || document.hidden) return;
+  await flush();
+  if (queue.length) return;
   try {
     const r = await api('rpc/docs_rev', { method: 'POST', body: '{}' });
     if (r !== rev || !loaded) { await load(); rev = r; }
   } catch {}
 }
 
-async function send(fn) {
-  pending++;
-  try { await fn(); }
-  catch { toast('저장하지 못했어요'); rev = null; }
-  finally { pending--; }
+// 변경은 줄을 세워 차례로 올린다. 연결이 끊기면 줄에 남겨 두었다가 다시 올린다
+async function flush() {
+  if (flushing || !sess) return;
+  flushing = true;
+  try {
+    while (queue.length) {
+      const op = queue[0];
+      let net = false;
+      try {
+        if (op.m === 'del') await api(`docs?kind=eq.${op.kind}&id=eq.${encodeURIComponent(op.id)}`, { method: 'DELETE' });
+        else await api('docs?on_conflict=kind,id', {
+          method: 'POST',
+          headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify(op.rows)
+        });
+      } catch (e) {
+        if (e.http) { toast('저장하지 못했어요'); rev = null; }
+        else net = true;
+      }
+      if (net) {
+        if (!warned) { warned = true; toast('연결되면 올릴게요'); }
+        break;
+      }
+      queue.shift();
+      saveLocal();
+    }
+    if (!queue.length) warned = false;
+  } finally { flushing = false; }
 }
 
 function put(kind, it) {
@@ -102,22 +139,22 @@ function put(kind, it) {
   if (i < 0) a.push(it); else a[i] = it;
   render();
   const { id, ...data } = it;
-  send(() => api('docs?on_conflict=kind,id', {
-    method: 'POST',
-    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-    body: JSON.stringify({ kind, id, data })
-  }));
+  queue.push({ m: 'put', rows: [{ kind, id, data }] });
+  saveLocal();
+  flush();
 }
 
 function del(kind, id) {
   db[kind] = db[kind].filter(x => x.id !== id);
   render();
-  send(() => api(`docs?kind=eq.${kind}&id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' }));
+  queue.push({ m: 'del', kind, id });
+  saveLocal();
+  flush();
 }
 
 function signOut() {
-  sess = null; rev = null; loaded = false; arrived = false; db = blank();
-  localStorage.removeItem('fridge.s');
+  sess = null; rev = null; loaded = false; arrived = false; db = blank(); queue = [];
+  localStorage.removeItem('fridge.s'); localStorage.removeItem('fridge.db'); localStorage.removeItem('fridge.q');
   closeSheet();
   show();
 }
@@ -203,7 +240,9 @@ function rCal() {
   const byTime = (a, b) => String(a.time || '').localeCompare(String(b.time || ''));
   const ev = db.cal.filter(x => x.date === st.day).sort(byTime).map(x => calRow(x, false));
   const ex = db.stock.filter(x => x.exp === st.day).map(x => `<li><span class="txt"><b>${esc(x.name)}</b><small class="red">유통기한</small></span></li>`);
-  $('#l-cal').innerHTML = loaded ? ev.concat(ex).join('') : '';
+  const sd = parse(st.day), sym = [sd.getFullYear(), sd.getMonth()];
+  const ru = db.rule.filter(r => ruleDate(r, sym) === st.day).map(r => ruleRow(r, sym, 'li'));
+  $('#l-cal').innerHTML = loaded ? ev.concat(ru, ex).join('') : '';
   $('#l-caltodo').innerHTML = db.todo.filter(x => x.due === st.day).sort((a, b) => !!a.done - !!b.done).map(todoRow).join('');
 
   const next = db.cal.filter(x => okDate(x.date) && x.date > t && x.date !== st.day)
@@ -265,6 +304,131 @@ function guessCat(memo) {
   return '기타';
 }
 
+/* 매달 정해진 것: 한 번 등록하면 달력에 뜨고, 그날 한 번 눌러 가계부에 적는다 */
+function ruleDate(r, ym) {
+  const last = new Date(ym[0], ym[1] + 1, 0).getDate();
+  return ymd(new Date(ym[0], ym[1], Math.min(Math.max(1, Number(r.day) || 1), last)));
+}
+function ruleDone(r, ym) { return db.money.some(x => x.rule === r.id && inMonth(x, ym)); }
+function payRule(r, ym) {
+  if (ruleDone(r, ym)) return;
+  const type = r.type === 'in' ? 'in' : 'out';
+  put('money', { id: crypto.randomUUID(), type, amt: Number(r.amt) || 0, memo: r.name, cat: type === 'in' ? '' : guessCat(r.name), date: ruleDate(r, ym), pot: r.pot || '', who: me(), rule: r.id, at: Date.now() });
+  toast('가계부에 적었어요');
+}
+function ruleRow(r, ym, tag) {
+  const act = ruleDone(r, ym) ? '<span class="soft">적음</span>' : `<button type="button" class="link" data-pay="${esc(r.id)}" data-ym="${ym[0]}-${ym[1]}">적기</button>`;
+  const sub = [tag ? (r.type === 'in' ? '들어오는 날' : '나가는 날') : `매달 ${Math.min(Math.max(1, Number(r.day) || 1), 31)}일`, won(r.amt)].join(' · ');
+  return `<${tag || 'div'} class="rule"><button type="button" class="txt" data-rule="${esc(r.id)}"><b>${esc(r.name)}</b><small class="soft">${sub}</small></button>${act}</${tag || 'div'}>`;
+}
+function ruleSheet(r, ev) {
+  const isNew = !r;
+  r = r || { id: crypto.randomUUID(), name: '', amt: '', day: new Date().getDate(), type: 'out', pot: st.pot };
+  sheet(`<h2>${isNew ? '매달 정해진 것' : esc(r.name)}</h2>
+    ${field('이름', 'name', r.name, 'required placeholder="월급, 월세, 관리비"')}
+    <div class="two">${field('금액', 'amt', r.amt, 'inputmode="numeric" required')}${field('매달 며칠', 'day', r.day, 'inputmode="numeric" required')}</div>
+    ${pick('type', [['out', '나가는 돈'], ['in', '들어오는 돈']], r.type === 'in' ? 'in' : 'out')}
+    ${db.pot.length ? pick('pot', db.pot.map(p => [p.id, p.name]), r.pot) : ''}
+    <div class="acts"><button class="main mag">저장</button>${isNew ? '<button type="button" data-act="close">닫기</button>' : '<button type="button" class="hold" data-hold="del">꾹 눌러 지우기</button>'}</div>`, ev, {
+    save: v => put('rule', { ...r, ...v, name: v.name.trim(), amt: num(v.amt), day: Math.min(31, Math.max(1, num(v.day) || 1)) }),
+    del: () => del('rule', r.id),
+    close: () => {}
+  });
+}
+
+/* csv:start */
+function csvRows(text) {
+  const head = text.slice(0, 3000);
+  const d = (head.match(/\t/g) || []).length > (head.match(/,/g) || []).length ? '\t' : ',';
+  const rows = [];
+  let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+      else cur += c;
+    } else if (c === '"') q = true;
+    else if (c === d) { row.push(cur); cur = ''; }
+    else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+    else if (c !== '\r') cur += c;
+  }
+  if (cur || row.length) { row.push(cur); rows.push(row); }
+  return rows;
+}
+function bankDate(s) {
+  const m = String(s || '').match(/(\d{4})\s*[-./년]?\s*(\d{1,2})\s*[-./월]?\s*(\d{1,2})/);
+  if (!m) return '';
+  const mo = Number(m[2]), da = Number(m[3]);
+  if (mo < 1 || mo > 12 || da < 1 || da > 31) return '';
+  return m[1] + '-' + String(mo).padStart(2, '0') + '-' + String(da).padStart(2, '0');
+}
+// 은행·카드 내역 파일에서 날짜, 금액, 내용만 읽는다. 계좌번호 같은 다른 칸은 버린다
+function parseBank(text) {
+  const rows = csvRows(text).filter(r => r.some(c => c.trim()));
+  const hi = rows.findIndex(r => r.some(c => /일시|일자|날짜|거래일/.test(c)) && r.some(c => /금액|출금|입금|지출/.test(c)));
+  if (hi < 0) return null;
+  const H = rows[hi].map(c => c.replace(/\s/g, ''));
+  const col = re => H.findIndex(c => re.test(c));
+  const cDate = col(/일시|일자|날짜|거래일/);
+  const cOut = col(/출금|지출|보낸금액|결제금액|이용금액/), cIn = col(/입금|수입|받은금액/);
+  const cAmt = H.findIndex((c, i) => i !== cOut && i !== cIn && /금액/.test(c) && !/잔액/.test(c));
+  const cMemo = col(/적요|내용|가맹점|거래처|사용처|상호|받는분|보낸분|메모/), cType = col(/구분|유형|종류/);
+  const n = s => { const v = parseFloat(String(s || '').replace(/[^\d.\-]/g, '')); return isNaN(v) ? 0 : v; };
+  const body = rows.slice(hi + 1);
+  const signed = cAmt >= 0 && body.some(r => n(r[cAmt]) < 0);
+  const out = [];
+  for (const r of body) {
+    const date = bankDate(r[cDate]);
+    if (!date) continue;
+    let amt = 0, type = 'out';
+    if (cOut >= 0 && n(r[cOut])) amt = Math.abs(n(r[cOut]));
+    else if (cIn >= 0 && n(r[cIn])) { amt = Math.abs(n(r[cIn])); type = 'in'; }
+    else if (cAmt >= 0) {
+      const v = n(r[cAmt]);
+      amt = Math.abs(v);
+      if (cType >= 0 && /입금|수입|받/.test(r[cType] || '')) type = 'in';
+      else if (cType < 0 && signed && v > 0) type = 'in';
+    }
+    amt = Math.round(amt);
+    if (!amt) continue;
+    out.push({ date, amt, type, memo: String(cMemo >= 0 ? r[cMemo] || '' : '').trim().slice(0, 40) });
+  }
+  return out;
+}
+/* csv:end */
+
+async function importFile(f) {
+  if (/\.xlsx?$/i.test(f.name)) return toast('엑셀 파일은 CSV로 저장해서 올려 주세요');
+  const buf = await f.arrayBuffer();
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  catch { text = new TextDecoder('euc-kr').decode(buf); }
+  const found = parseBank(text.replace(/^﻿/, ''));
+  if (!found || !found.length) return toast('날짜와 금액을 찾지 못했어요');
+  const key = x => [x.date, x.amt, x.type === 'in' ? 'in' : 'out', x.memo || ''].join('|');
+  const have = new Set(db.money.map(key));
+  const fresh = found.filter(x => !have.has(key(x)));
+  if (!fresh.length) return toast('이미 다 들어 있어요');
+  const nIn = fresh.filter(x => x.type === 'in').length;
+  sheet(`<h2>${fresh.length}건을 넣을까요</h2>
+    <p class="soft">지출 ${fresh.length - nIn}건, 수입 ${nIn}건${found.length > fresh.length ? `. 이미 있는 ${found.length - fresh.length}건은 뺐어요` : ''}</p>
+    <ul class="ing">${fresh.slice(0, 5).map(x => `<li><span>${esc(x.date.slice(5).replace('-', '/'))} ${esc(x.memo)}</span><span>${x.type === 'in' ? '+' : ''}${won(x.amt)}</span></li>`).join('')}</ul>
+    ${db.pot.length ? pick('pot', db.pot.map(p => [p.id, p.name]), st.pot) : ''}
+    <div class="acts"><button class="main mag">넣기</button><button type="button" data-act="close">닫기</button></div>`, null, {
+    save: v => {
+      const items = fresh.map((x, i) => ({ id: crypto.randomUUID(), type: x.type, amt: x.amt, memo: x.memo, cat: x.type === 'in' ? '' : guessCat(x.memo), date: x.date, pot: v.pot || '', who: me(), at: Date.now() + i }));
+      db.money.push(...items);
+      for (let i = 0; i < items.length; i += 200)
+        queue.push({ m: 'put', rows: items.slice(i, i + 200).map(({ id, ...data }) => ({ kind: 'money', id, data })) });
+      saveLocal();
+      render();
+      flush();
+      toast(`${items.length}건을 넣었어요`);
+    },
+    close: () => {}
+  });
+}
+
 function rMoney() {
   const cur = db.money.filter(x => inMonth(x, st.mm));
   const out = cur.filter(x => x.type !== 'in'), inc = cur.filter(x => x.type === 'in');
@@ -284,6 +448,11 @@ function rMoney() {
     const pin = sum(inc.filter(x => x.pot === p.id)), pout = sum(out.filter(x => x.pot === p.id));
     return `<button type="button" class="potrow" data-pot="${esc(p.id)}"><span class="row"><b>${esc(p.name)}</b><span>${won(pout)} 씀</span></span>${pin ? `<span class="bar"><i data-w="${pct(pout, pin)}"></i></span><small class="soft">${won(pin)} 들어와 ${pin >= pout ? won(pin - pout) + ' 남음' : won(pout - pin) + ' 모자람'}</small>` : ''}</button>`;
   }).join('');
+
+  if (db.rule.length) {
+    const rs = db.rule.slice().sort((a, b) => (Number(a.day) || 0) - (Number(b.day) || 0));
+    h += '<h2>매달 정해진 것</h2>' + rs.map(r => ruleRow(r, st.mm)).join('');
+  }
 
   if (out.length) {
     if (prev) {
@@ -436,7 +605,9 @@ function todoSheet(it, ev) {
 }
 
 function dayMarks() {
-  return new Set(db.cal.map(x => x.date).concat(db.stock.map(x => x.exp), db.todo.filter(x => !x.done).map(x => x.due)).filter(okDate));
+  const now = new Date(), yms = [st.ym, [now.getFullYear(), now.getMonth()], [now.getFullYear(), now.getMonth() + 1]];
+  const rules = db.rule.flatMap(r => yms.map(ym => ruleDate(r, [new Date(ym[0], ym[1], 1).getFullYear(), new Date(ym[0], ym[1], 1).getMonth()])));
+  return new Set(db.cal.map(x => x.date).concat(db.stock.map(x => x.exp), db.todo.filter(x => !x.done).map(x => x.due), rules).filter(okDate));
 }
 
 /* 오늘: 열자마자 챙길 것만 보여 준다. 누르면 그 화면으로 간다 */
@@ -476,6 +647,10 @@ function rHome() {
 
   const low = db.supply.filter(x => x.st === 'low' || x.st === 'none');
   if (low.length) out.push(block('supply', `떨어져 가는 것 ${low.length}개`, low.slice(0, 4).map(x => line(x.name, ST[x.st], true)).join('')));
+
+  const nowYm = [now.getFullYear(), now.getMonth()];
+  const due = db.rule.filter(r => ruleDate(r, nowYm) <= t && !ruleDone(r, nowYm));
+  if (due.length) out.push(block('money', `가계부에 적을 것 ${due.length}개`, due.slice(0, 4).map(r => line(r.name, (r.type === 'in' ? '+' : '') + won(r.amt))).join('')));
 
   if (db.money.length || db.pot.length) {
     const spent = sum(db.money.filter(x => x.type !== 'in' && inMonth(x, [now.getFullYear(), now.getMonth()])));
@@ -713,6 +888,13 @@ function wire() {
       return render();
     }
     if ((b = q('[data-pot]'))) { const p = db.pot.find(x => x.id === b.dataset.pot); return p && potSheet(p, e); }
+    if ((b = q('[data-pay]'))) {
+      const r = db.rule.find(x => x.id === b.dataset.pay), ym = b.dataset.ym.split('-').map(Number);
+      return r && payRule(r, ym);
+    }
+    if ((b = q('[data-rule]'))) { const r = db.rule.find(x => x.id === b.dataset.rule); return r && ruleSheet(r, e); }
+    if (q('#newRule')) return ruleSheet(null, e);
+    if (q('#csvBtn')) return $('#csvFile').click();
     if (q('#newPot')) return potSheet(null, e);
     if (q('#me')) return meSheet(e);
     if ((b = q('[data-pick]'))) {
@@ -736,6 +918,10 @@ function wire() {
     const it = db[kind].find(x => x.id === li.dataset.id);
     if (it) DO[b.dataset.do](kind, it, e);
   });
+
+  $('#csvFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importFile(f).catch(() => toast('파일을 읽지 못했어요')); });
+  window.addEventListener('online', poll);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
   $('#q').addEventListener('input', e => { st.q = e.target.value.trim(); render(); });
 

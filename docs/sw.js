@@ -1,0 +1,25 @@
+// 화면 파일을 휴대폰에 담아 두어 연결이 없어도 열리게 한다.
+// 연결이 되면 항상 새 파일을 먼저 받으므로, 고쳐 올린 것은 다음에 열 때 바로 반영된다.
+const CACHE = 'fridge-v1';
+
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+
+self.addEventListener('fetch', e => {
+  const r = e.request;
+  if (r.method !== 'GET') return;
+  const u = new URL(r.url);
+  const font = u.hostname === 'cdn.jsdelivr.net';
+  if (u.origin !== location.origin && !font) return; // Supabase 호출은 건드리지 않는다
+  if (font) {
+    e.respondWith(caches.open(CACHE).then(c => c.match(r).then(hit => hit || fetch(r).then(res => {
+      if (res.ok) c.put(r, res.clone());
+      return res;
+    }))));
+    return;
+  }
+  e.respondWith(fetch(r).then(res => {
+    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(r, copy)); }
+    return res;
+  }).catch(() => caches.match(r, { ignoreSearch: true }).then(hit => hit || caches.match('./'))));
+});

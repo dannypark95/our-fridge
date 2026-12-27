@@ -154,6 +154,8 @@ ul.arrive li:nth-child(n+5) { animation-delay: .16s; }
 .potrow { display: block; width: 100%; text-align: left; padding: 10px 0; }
 .potrow small { display: block; font-size: 14px; }
 .cat { padding: 7px 0; }
+.rule { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.link { flex: none; color: var(--red); font-weight: 600; padding: 8px 0 8px 12px; }
 .bar { display: block; height: 8px; margin: 6px 0 4px; border-radius: 4px; background: var(--field); overflow: hidden; }
 .bar i { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--red); transition: width .5s cubic-bezier(.3, 1, .4, 1); }
 .bar.ink i { background: var(--ink); }
