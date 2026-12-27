@@ -368,7 +368,6 @@ const HOLI = new Set(('2026-12-25 2027-01-01 2027-02-08 2027-02-09 2027-03-01 20
 function offDay(d) { return d.getDay() === 0 || d.getDay() === 6 || HOLI.has(ymd(d)); }
 function ymKey(ym) { const d = new Date(ym[0], ym[1], 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
 // 들어오는 돈(월급)은 그날이 주말이나 공휴일이면 앞 평일로 당긴다. 나가는 돈은 그대로 둔다
-const CARD_DAY = 12; // 카드값이 빠져나가는 날(지난달 1일~말일에 쓴 것)
 function ruleDate(r, ym) {
   const last = new Date(ym[0], ym[1] + 1, 0).getDate();
   const d = new Date(ym[0], ym[1], Math.min(Math.max(1, Number(r.day) || 1), last));
@@ -381,7 +380,7 @@ function payRule(r, ym, ev) {
   if (ruleDone(r, ym)) return;
   const type = r.type === 'in' ? 'in' : 'out';
   sheet(`<h2>${esc(r.name)} 적기</h2>
-    ${field('금액', 'amt', r.amt, 'inputmode="numeric" required')}
+    ${field('금액', 'amt', r.amt || '', 'inputmode="numeric" required')}
     ${field(type === 'in' ? '들어온 날' : '나간 날', 'date', ruleDate(r, ym), 'type="date" required')}
     <div class="acts"><button class="main mag">적기</button><button type="button" data-act="close">닫기</button></div>`, ev, {
     msg: '',
@@ -399,20 +398,22 @@ function ruleRow(r, ym, tag) {
   const act = ruleDone(r, ym) ? '<span class="soft">적음</span>' : `<button type="button" class="link" data-pay="${esc(r.id)}" data-ym="${ym[0]}-${ym[1]}">적기</button>`;
   const day = Math.min(Math.max(1, Number(r.day) || 1), 31), rd = parse(ruleDate(r, ym));
   const moved = rd.getDate() !== Math.min(day, new Date(ym[0], ym[1] + 1, 0).getDate()) ? `이번에는 ${rd.getDate()}일(${[...WD][rd.getDay()]})` : '';
-  const sub = [tag ? (r.type === 'in' ? '들어오는 날' : '나가는 날') : `매달 ${day}일`, (r.type === 'in' ? '+' : '') + won(r.amt), moved].filter(Boolean).join(' · ');
+  const sub = [tag ? (r.type === 'in' ? '들어오는 날' : '나가는 날') : `매달 ${day}일`, Number(r.amt) ? (r.type === 'in' ? '+' : '') + won(r.amt) : '달마다 다름', tag ? '' : r.who, tag ? '' : r.memo, moved].map(x => esc(x || '')).filter(Boolean).join(' · ');
   return `<${tag || 'div'} class="rule"><button type="button" class="txt" data-rule="${esc(r.id)}"><b>${esc(r.name)}</b><small class="soft">${sub}</small></button>${act}</${tag || 'div'}>`;
 }
 function ruleSheet(r, ev) {
   const isNew = !r;
   r = r || { id: crypto.randomUUID(), name: '', amt: '', day: new Date().getDate(), type: 'out', pot: st.pot };
   sheet(`<h2>${isNew ? '매달 정해진 것' : esc(r.name)}</h2>
-    ${field('이름', 'name', r.name, 'required placeholder="월급, 월세, 관리비"')}
-    <div class="two">${field('금액', 'amt', r.amt, 'inputmode="numeric" required')}${field('매달 며칠', 'day', r.day, 'inputmode="numeric" required')}</div>
+    ${field('이름', 'name', r.name, 'required placeholder="월급, 월세, 카드 이름"')}
+    <div class="two">${field('금액', 'amt', r.amt || '', 'inputmode="numeric" placeholder="달마다 다르면 비워 두기"')}${field('매달 며칠', 'day', r.day, 'inputmode="numeric" required')}</div>
     ${pick('type', [['out', '나가는 돈'], ['in', '들어오는 돈']], r.type === 'in' ? 'in' : 'out')}
     ${db.pot.length ? pick('pot', db.pot.map(p => [p.id, p.name]), r.pot) : ''}
+    ${whoPick(r.who)}
+    ${field('메모', 'memo', r.memo || '', 'maxlength="30" placeholder="자동이체, 달러 카드"')}
     <div class="acts"><button class="main mag">저장</button>${isNew ? '<button type="button" data-act="close">닫기</button>' : '<button type="button" class="del" data-act="del">지우기</button>'}</div>`, ev, {
     msg: isNew ? '추가했어요' : '저장했어요',
-    save: v => put('rule', { ...r, ...v, name: v.name.trim(), amt: num(v.amt), day: Math.min(31, Math.max(1, num(v.day) || 1)) }),
+    save: v => put('rule', { ...r, ...v, name: v.name.trim(), memo: (v.memo || '').trim(), amt: num(v.amt) || '', day: Math.min(31, Math.max(1, num(v.day) || 1)) }),
     del: () => del('rule', r.id),
     close: () => {}
   });
@@ -538,7 +539,7 @@ function rMoney() {
     // 월급날이 지났는데 안 적혀 있으면 손으로 적었을 수 있으니 미리 넣지 않는다
     const due = ru && ahead && !ruleDone(ru, st.mm) && gap(ruleDate(ru, st.mm)) >= 0 ? Number(ru.amt) || 0 : 0;
     const have = pin + due, left = have - pout;
-    let hint = '', per = '', bill = '';
+    let hint = '', per = '';
     if (isNow) {
       if (ru && !ruleDone(ru, nowYm)) {
         const g = gap(ruleDate(ru, nowYm));
@@ -546,12 +547,10 @@ function rMoney() {
       }
       const days = new Date(nowYm[0], nowYm[1] + 1, 0).getDate() - now.getDate() + 1;
       if (have && left > 0) per = `말일까지 하루 ${won(Math.floor(left / days / 1000) * 1000)}꼴`;
-      const last = sum(db.money.filter(x => x.type !== 'in' && x.pot === p.id && inMonth(x, [pd.getFullYear(), pd.getMonth()])));
-      if (last && now.getDate() <= CARD_DAY) bill = `${CARD_DAY}일에 카드값 약 ${won(last)} 나가요`;
     }
     const big = have ? (left < 0 ? won(-left) + ' 모자람' : won(left) + ' 남음') : won(pout) + ' 씀';
     const io = [pin ? `<span class="plus">+${won(pin)} 들어옴</span>` : '', due ? `<span class="plus">+${won(due)} 들어올 돈</span>` : ''].filter(Boolean).join('') || '';
-    return `<button type="button" class="potrow" data-pot="${esc(p.id)}"><span class="row"><b>${esc(p.name)}</b><small class="soft">${hint}</small></span><strong class="${have && left < 0 ? 'red' : ''}">${big}</strong>${have ? `<span class="bar ${pct(pout, have) >= 80 ? 'hot' : ''}"><i data-w="${pct(pout, have)}"></i></span><span class="io">${io}<span>${won(pout)} 씀</span></span>` : ''}${per ? `<small class="soft">${per}</small>` : ''}${bill ? `<small class="soft">${bill}</small>` : ''}</button>`;
+    return `<button type="button" class="potrow" data-pot="${esc(p.id)}"><span class="row"><b>${esc(p.name)}</b><small class="soft">${hint}</small></span><strong class="${have && left < 0 ? 'red' : ''}">${big}</strong>${have ? `<span class="bar ${pct(pout, have) >= 80 ? 'hot' : ''}"><i data-w="${pct(pout, have)}"></i></span><span class="io">${io}<span>${won(pout)} 씀</span></span>` : ''}${per ? `<small class="soft">${per}</small>` : ''}</button>`;
   }).join('') + (db.pot.length ? '</div>' : '');
 
   if (db.rule.length) {
