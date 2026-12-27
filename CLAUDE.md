@@ -1,0 +1,70 @@
+# 우리집 냉장고
+
+부부 둘이 쓰는 집안 관리 사이트. 재고와 유통기한, 장보기, 생필품, 레시피, 달력. 사용자와는 한국어로 대화한다.
+
+- 화면: docs/ (빌드 없는 정적 파일, GitHub Pages가 main 브랜치의 /docs를 배포)
+- 백엔드: Supabase (Postgres, Auth, 행 단위 접근 규칙). 브라우저가 REST로 직접 호출한다
+- 로그인: Supabase 계정 하나를 둘이 같이 쓰고, 화면에서는 비밀번호만 입력한다
+
+## 지금 상태
+
+코드는 완성, 배포는 아직 안 됨. 아래 "첫 배포"를 순서대로 진행한다. 끝나면 이 문단을 배포 주소로 바꾼다.
+
+## 첫 배포
+
+각 단계가 끝나면 결과를 확인하고 다음으로 간다. "사용자"라고 적힌 단계는 대신 하지 말고 안내한 뒤 기다린다.
+
+1. 사전 확인: git --version, gh --version, gh auth status. gh가 없으면 winget install GitHub.cli를 안내한다. 로그인은 사용자가 gh auth login으로 직접 한다.
+2. 사용자: supabase.com에서 새 프로젝트를 만든다. 지역은 Seoul(ap-northeast-2).
+3. 사용자: Supabase SQL Editor에서 supabase/1-schema.sql, supabase/2-seed.sql을 차례로 실행한다.
+4. 사용자: Authentication > Users > Add user로 공용 계정을 만든다. Auto Confirm을 켜고, 12자 이상의 긴 비밀번호를 쓴다. 비밀번호를 채팅이나 파일에 적지 않게 한다.
+5. 사용자: Authentication 설정에서 새 사용자 가입(Allow new users to sign up)을 끈다.
+6. 사용자: supabase/3-member.sql의 이메일을 바꿔 SQL Editor에서 실행한다. "1 row"가 추가되어야 한다.
+7. 사용자에게 Project URL, publishable(anon) 키, 공용 계정 이메일을 받아 docs/config.js에 넣는다. service_role이나 sb_secret_ 키를 받으면 쓰지 말고 폐기하라고 알린다.
+8. 로컬 확인: npx serve docs로 열어 로그인과 항목 추가, 삭제를 확인한다.
+9. git init -b main 후 git add .을 하고, git status에 2-seed.sql과 3-member.sql이 없는지 확인한 뒤 커밋한다.
+10. 무료 요금제의 GitHub Pages는 공개 저장소가 필요하다. 코드와 config.js(공용 계정 이메일 포함)가 공개된다고 알리고 동의를 받은 뒤 gh repo create our-fridge --public --source . --push
+11. Pages 켜기: gh api -X POST "repos/{owner}/{repo}/pages" -f "source[branch]=main" -f "source[path]=/docs"
+12. 주소 확인: gh api "repos/{owner}/{repo}/pages" --jq .html_url. 열릴 때까지 1~2분 걸릴 수 있다. 휴대폰 두 대로 로그인해 한쪽 변경이 5초쯤 뒤 다른 쪽에 보이는지 확인한다. 두 휴대폰 모두 "홈 화면에 추가"를 해 둔다.
+
+## 보안 규칙
+
+- 저장소는 공개다. 재고 목록, 비밀번호, service_role 키, 가족의 개인정보를 커밋하지 않는다
+- publishable 키는 공개되어도 된다. 데이터를 지키는 것은 1-schema.sql의 RLS와 members 테이블이므로 RLS를 끄거나 anon에 권한을 주지 않는다
+- 사용자가 입력한 값은 HTML에 넣기 전에 반드시 esc()를 거친다
+- 외부 주소를 새로 부르면 docs/index.html의 Content-Security-Policy도 함께 고친다. CSP가 인라인 스타일을 막으므로 HTML 문자열에 style 속성을 쓰지 않는다
+
+## 데이터
+
+docs(kind, id, data jsonb, updated) 테이블 하나.
+
+| kind | data |
+| --- | --- |
+| stock | name, qty, place(냉장·냉동·실온), exp(YYYY-MM-DD 또는 빈칸), memo |
+| shop | name, kind(food·supply), done, at |
+| supply | name, st(ok·low·none), memo |
+| recipes | title, cat, min, base(인분), ing(한 줄에 이름 \| 양), steps(한 줄에 한 단계), fav |
+| cal | title, date(YYYY-MM-DD), time(HH:MM 또는 빈칸), memo |
+
+같은 항목을 동시에 고치면 나중에 저장한 쪽이 남는다. 변경은 docs_rev()를 5초마다 불러 확인한다.
+
+## 제품 결정
+
+- 돈(가격, 예산, 가계부)은 이 사이트에서 다루지 않는다
+- 빌드 도구나 프레임워크를 들이지 않는다. 필요해지면 먼저 묻는다
+- 휴대폰 화면(390px)이 기준이다
+- 일주일 쓰고 마는 것이 가장 큰 걱정이다. 적는 수고를 줄이는 쪽으로 결정한다
+  - 넣기는 한 줄 입력("우유 2개")으로 끝나고, 자세한 것은 나중에 눌러서 고친다
+  - 화면끼리 이어진다: 생필품을 "조금 남음"이나 "없음"으로 바꾸면 장보기에 담기고, 장보기에서 "산 것 정리하기"를 누르면 식품은 냉장고로, 생필품은 "넉넉함"으로 돌아간다. 레시피는 집에 없는 재료를 장보기에 담는다
+  - 제목과 아래 탭의 숫자가 지금 챙길 것을 알려 준다(빨리 먹을 것, 살 것, 떨어져 가는 것, 오늘 일정)
+  - 로그인은 유지되고, 홈 화면에 추가해 앱처럼 연다
+
+## 디자인
+
+AI가 만든 티가 나지 않게 한다.
+
+- 쓰지 않는 것: 알약 모양 태그, 남용한 기울임, Instrument Serif, 좁힌 자간, 지나치게 세밀한 UI와 도표, 구분선 남용, 여러 단계의 옅은 색과 투명도, 테두리 두른 상자, 장황하거나 반복되는 문구, 코드풍 경로 표시, 섹션 번호, 제목 위 작은 문구, 디더링, ASCII 그림, 스쿼클, 고정폭 글꼴 남용, 대문자 부제목, 그라데이션 배경, 제목 끝 마침표
+- 색은 토마토 빨강, 흰색, 먹색에 입력칸용 한 가지만. 옅은 글자는 --soft 한 단계만 쓴다. 제목은 Do Hyeon, 본문은 IBM Plex Sans KR
+- 들어간 전환: 토글 찌그러짐(체크, 생필품 상태), 길게 눌러 삭제, 자석 버튼(마우스만), 탭 이동, 스켈레톤에서 내용으로, 버튼 안 진행 표시, 누른 자리에서 열리는 창, 펼쳐지는 검색, 물처럼 차는 하트
+- 속도 기울임은 목록 읽기를 방해해서 일부러 뺐다
+- prefers-reduced-motion에서는 움직임을 끈다

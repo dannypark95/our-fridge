@@ -1,0 +1,543 @@
+'use strict';
+
+const C = window.FRIDGE || {};
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+// 사용자가 입력한 값은 HTML에 넣기 전에 반드시 여기를 거친다
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+const TABS = ['stock', 'shop', 'supply', 'recipes', 'cal'];
+const WD = '일월화수목금토';
+const blank = () => ({ stock: [], shop: [], supply: [], recipes: [], cal: [] });
+
+let db = blank();
+let sess = null;
+try { sess = JSON.parse(localStorage.getItem('fridge.s')); } catch {}
+let rev = null, pending = 0, loaded = false, pulse = null, refreshing = null, arrived = false;
+
+const st = { tab: 'stock', place: '전체', shopKind: 'food', fav: 'all', q: '', day: today(), ym: null };
+
+/* 날짜 */
+function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function today() { return ymd(new Date()); }
+function parse(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
+function okDate(s) { return /^\d{4}-\d\d-\d\d$/.test(s || '') ? s : ''; }
+function dday(s) { return Math.round((parse(s) - parse(today())) / 864e5); }
+function nice(s) { const d = parse(s); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${WD[d.getDay()]}요일`; }
+function plus(days) { const d = new Date(); d.setDate(d.getDate() + days); return ymd(d); }
+
+/* 서버 */
+async function auth(grant, body) {
+  const r = await fetch(`${C.url}/auth/v1/token?grant_type=${grant}`, {
+    method: 'POST',
+    headers: { apikey: C.key, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  if (!r.ok) throw Object.assign(new Error('auth'), { status: r.status });
+  const j = await r.json();
+  sess = { a: j.access_token, r: j.refresh_token, exp: Date.now() + j.expires_in * 1000 };
+  localStorage.setItem('fridge.s', JSON.stringify(sess));
+}
+
+async function token() {
+  if (!sess) throw new Error('로그인이 필요해요');
+  if (Date.now() > sess.exp - 60000) {
+    refreshing = refreshing || auth('refresh_token', { refresh_token: sess.r }).finally(() => { refreshing = null; });
+    try { await refreshing; }
+    catch (e) { if (e.status) signOut(); throw e; }
+  }
+  return sess.a;
+}
+
+async function api(path, opt = {}) {
+  const t = await token();
+  const r = await fetch(C.url + '/rest/v1/' + path, {
+    ...opt,
+    headers: { apikey: C.key, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json', ...(opt.headers || {}) }
+  });
+  if (r.status === 401) { signOut(); throw new Error('401'); }
+  if (!r.ok) throw new Error(await r.text());
+  const txt = await r.text();
+  return txt ? JSON.parse(txt) : null;
+}
+
+async function load() {
+  const rows = await api('docs?select=kind,id,data');
+  if (pending) return;
+  const n = blank();
+  for (const r of rows) if (n[r.kind]) n[r.kind].push({ ...(r.data || {}), id: r.id });
+  db = n;
+  loaded = true;
+  render();
+}
+
+async function poll() {
+  if (!sess || document.hidden || pending) return;
+  try {
+    const r = await api('rpc/docs_rev', { method: 'POST', body: '{}' });
+    if (r !== rev || !loaded) { await load(); rev = r; }
+  } catch {}
+}
+
+async function send(fn) {
+  pending++;
+  try { await fn(); }
+  catch { toast('저장하지 못했어요'); rev = null; }
+  finally { pending--; }
+}
+
+function put(kind, it) {
+  const a = db[kind], i = a.findIndex(x => x.id === it.id);
+  if (i < 0) a.push(it); else a[i] = it;
+  render();
+  const { id, ...data } = it;
+  send(() => api('docs?on_conflict=kind,id', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({ kind, id, data })
+  }));
+}
+
+function del(kind, id) {
+  db[kind] = db[kind].filter(x => x.id !== id);
+  render();
+  send(() => api(`docs?kind=eq.${kind}&id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' }));
+}
+
+function signOut() {
+  sess = null; rev = null; loaded = false; arrived = false; db = blank();
+  localStorage.removeItem('fridge.s');
+  closeSheet();
+  show();
+}
+
+/* 그리기 */
+function match(s) { return !st.q || String(s || '').toLowerCase().includes(st.q.toLowerCase()); }
+function empty(msg) { return `<li class="none">${st.q ? '찾는 게 없어요' : msg}</li>`; }
+function urgent() { return db.stock.filter(x => okDate(x.exp) && dday(x.exp) <= 3); }
+
+function expText(s) {
+  const d = dday(s);
+  if (d < 0) return [`${-d}일 지남`, true];
+  if (d === 0) return ['오늘까지', true];
+  if (d <= 3) return [`${d}일 남음`, true];
+  const p = parse(s);
+  return [`${p.getMonth() + 1}월 ${p.getDate()}일까지`, false];
+}
+
+function rStock() {
+  const key = x => okDate(x.exp) || '9';
+  const a = db.stock
+    .filter(x => (st.place === '전체' || x.place === st.place) && match(x.name))
+    .sort((x, y) => key(x) < key(y) ? -1 : key(x) > key(y) ? 1 : String(x.name).localeCompare(String(y.name), 'ko'));
+  return a.map(x => {
+    const e = okDate(x.exp) ? expText(x.exp) : null;
+    const rest = [e && !e[1] ? e[0] : '', st.place === '전체' ? x.place : '', x.memo].filter(Boolean).map(esc).join(' · ');
+    const hot = e && e[1] ? `<span class="red">${esc(e[0])}</span>${rest ? '<span class="soft"> · </span>' : ''}` : '';
+    return `<li data-id="${esc(x.id)}"><button type="button" class="txt" data-do="edit"><b>${esc(x.name)}</b><small>${hot}${rest ? `<span class="soft">${rest}</span>` : ''}</small></button><span class="qty">${esc(x.qty)}</span></li>`;
+  }).join('') || empty('비어 있어요. 위에 이름을 적고 넣어 보세요');
+}
+
+function rShop() {
+  const a = db.shop.filter(x => match(x.name)).sort((x, y) => (!!x.done - !!y.done) || ((x.at || 0) - (y.at || 0)));
+  const row = x => `<li data-id="${esc(x.id)}" class="${x.done ? 'done' : ''}"><button type="button" class="chk ${x.done ? 'on' : ''} ${pulse === x.id ? 'squash' : ''}" data-do="check" aria-label="샀어요"></button><button type="button" class="txt" data-do="edit"><b>${esc(x.name)}</b></button></li>`;
+  const f = a.filter(x => x.kind !== 'supply'), s = a.filter(x => x.kind === 'supply');
+  return ((f.length ? '<li class="head">식품</li>' + f.map(row).join('') : '') +
+    (s.length ? '<li class="head">생필품</li>' + s.map(row).join('') : '')) || empty('살 것이 없어요');
+}
+
+const ST = { ok: '넉넉함', low: '조금 남음', none: '없음' };
+function rSupply() {
+  const rank = { none: 0, low: 1, ok: 2 };
+  const a = db.supply.filter(x => match(x.name))
+    .sort((x, y) => ((rank[x.st] ?? 2) - (rank[y.st] ?? 2)) || String(x.name).localeCompare(String(y.name), 'ko'));
+  return a.map(x => {
+    const s = ST[x.st] ? x.st : 'ok';
+    return `<li data-id="${esc(x.id)}"><button type="button" class="txt" data-do="edit"><b>${esc(x.name)}</b><small class="soft">${esc(x.memo)}</small></button><button type="button" class="state ${s === 'none' ? 'out' : s} ${pulse === x.id ? 'squash' : ''}" data-do="cycle">${ST[s]}</button></li>`;
+  }).join('') || empty('휴지, 세제처럼 떨어지면 곤란한 것을 적어 두세요');
+}
+
+function rRecipes() {
+  const a = db.recipes.filter(x => (st.fav === 'all' || x.fav) && (match(x.title) || match(x.ing)))
+    .sort((x, y) => (!!y.fav - !!x.fav) || String(x.title).localeCompare(String(y.title), 'ko'));
+  return a.map(x => {
+    const sub = [x.cat, x.min ? x.min + '분' : ''].filter(Boolean).map(esc).join(' · ');
+    return `<li data-id="${esc(x.id)}"><button type="button" class="txt" data-do="view"><b>${esc(x.title)}</b><small class="soft">${sub}</small></button><button type="button" class="heart ${x.fav ? 'on' : ''} ${pulse === x.id ? 'fill' : ''}" data-do="fav" aria-label="좋아하는 것" aria-pressed="${!!x.fav}"></button></li>`;
+  }).join('') || empty(st.fav === 'fav' ? '하트를 눌러 모아 보세요' : '자주 해 먹는 것부터 적어 보세요');
+}
+
+function calRow(x, withDate) {
+  const sub = [withDate ? nice(x.date) : '', x.time, x.memo].filter(Boolean).map(esc).join(' · ');
+  return `<li data-id="${esc(x.id)}"><button type="button" class="txt" data-do="edit"><b>${esc(x.title)}</b><small class="soft">${sub}</small></button></li>`;
+}
+
+function rCal() {
+  const [y, m] = st.ym;
+  const first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
+  const marks = new Set(db.cal.map(x => x.date).concat(db.stock.map(x => x.exp)).filter(okDate));
+  const t = today();
+  let h = [...WD].map(w => `<span>${w}</span>`).join('') + '<b></b>'.repeat(first);
+  for (let d = 1; d <= days; d++) {
+    const s = ymd(new Date(y, m, d));
+    h += `<button type="button" data-day="${s}" class="${s === t ? 'today' : ''} ${s === st.day ? 'sel' : ''} ${marks.has(s) ? 'has' : ''}"><i>${d}</i></button>`;
+  }
+  $('#grid').innerHTML = h;
+  $('#dayTitle').textContent = st.day === t ? '오늘' : nice(st.day);
+
+  const byTime = (a, b) => String(a.time || '').localeCompare(String(b.time || ''));
+  const ev = db.cal.filter(x => x.date === st.day).sort(byTime).map(x => calRow(x, false));
+  const ex = db.stock.filter(x => x.exp === st.day).map(x => `<li><span class="txt"><b>${esc(x.name)}</b><small class="red">유통기한</small></span></li>`);
+  $('#l-cal').innerHTML = loaded ? ev.concat(ex).join('') : '';
+
+  const next = db.cal.filter(x => okDate(x.date) && x.date > t && x.date !== st.day)
+    .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : byTime(a, b)).slice(0, 5);
+  $('#nextTitle').hidden = !next.length;
+  $('#l-next').innerHTML = next.map(x => calRow(x, true)).join('');
+}
+
+function title() {
+  const left = db.shop.filter(x => !x.done).length;
+  const low = db.supply.filter(x => x.st === 'low' || x.st === 'none').length;
+  const u = urgent().length;
+  $('#n-stock').textContent = u || '';
+  $('#n-shop').textContent = left || '';
+  $('#n-supply').textContent = low || '';
+  $('#n-cal').textContent = db.cal.filter(x => x.date === today()).length || '';
+  if (!loaded) return '우리집 냉장고';
+  switch (st.tab) {
+    case 'stock': return u ? `빨리 먹을 것 ${u}개` : db.stock.length ? `냉장고에 ${db.stock.length}가지` : '냉장고가 비었어요';
+    case 'shop': return left ? `살 것 ${left}개` : '살 것 없음';
+    case 'supply': return low ? `떨어져 가는 것 ${low}개` : '생필품 넉넉해요';
+    case 'recipes': return db.recipes.length ? `레시피 ${db.recipes.length}개` : '레시피';
+    default: return `${st.ym[0]}년 ${st.ym[1] + 1}월`;
+  }
+}
+
+const SK = '<li class="sk"></li>'.repeat(4);
+function render() {
+  $$('[data-seg]').forEach(b => b.classList.toggle('on', st[b.dataset.seg] === b.dataset.v));
+  const lists = { stock: rStock, shop: rShop, supply: rSupply, recipes: rRecipes };
+  for (const k in lists) $('#l-' + k).innerHTML = loaded ? lists[k]() : SK;
+  rCal();
+  $('#tidy').hidden = !db.shop.some(x => x.done);
+  $('#title').textContent = title();
+  if (loaded && !arrived) {
+    arrived = true;
+    $$('#app ul').forEach(u => u.classList.add('arrive'));
+    setTimeout(() => $$('#app ul').forEach(u => u.classList.remove('arrive')), 700);
+  }
+  pulse = null;
+}
+
+function setTab(t) {
+  if (!TABS.includes(t)) t = 'stock';
+  st.tab = t; st.q = '';
+  $('#q').value = ''; $('#search').classList.remove('on');
+  $('#search').hidden = t === 'cal';
+  $$('[data-view]').forEach(s => { s.hidden = s.dataset.view !== t; });
+  $$('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  $('#glide').style.transform = `translateX(${TABS.indexOf(t) * 100}%)`;
+  try { localStorage.setItem('fridge.tab', t); } catch {}
+  window.scrollTo(0, 0);
+  render();
+}
+
+let toastT;
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => el.classList.remove('on'), 2200);
+}
+
+/* 창: 누른 자리에서 열린다 */
+let cur = null;
+function sheet(html, ev, handlers, quiet) {
+  const d = $('#dim'), s = $('#sheet');
+  s.innerHTML = html;
+  d.hidden = false;
+  cur = handlers;
+  if (!quiet) {
+    const r = s.getBoundingClientRect();
+    const x = ev && ev.clientX ? ev.clientX - r.left : r.width / 2;
+    const y = ev && ev.clientY ? ev.clientY - r.top : r.height / 2;
+    s.style.transformOrigin = `${x}px ${y}px`;
+    s.classList.remove('open'); void s.offsetWidth; s.classList.add('open');
+    s.scrollTop = 0;
+  }
+  $$('[data-hold]', s).forEach(b => hold(b, () => { handlers[b.dataset.hold](); closeSheet(); }));
+}
+function closeSheet() { $('#dim').hidden = true; $('#sheet').innerHTML = ''; cur = null; }
+function values() { return Object.fromEntries(new FormData($('#sheet'))); }
+
+function hold(b, fn) {
+  let t;
+  const stop = () => { clearTimeout(t); b.classList.remove('ing'); };
+  const go = () => { stop(); b.classList.add('ing'); t = setTimeout(() => { stop(); fn(); }, 800); };
+  b.addEventListener('pointerdown', go);
+  b.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) go(); });
+  ['pointerup', 'pointerleave', 'pointercancel', 'keyup', 'blur'].forEach(n => b.addEventListener(n, stop));
+  b.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+function field(label, name, val, attr = '') {
+  return `<label>${label}<input name="${name}" value="${esc(val)}" ${attr}></label>`;
+}
+function pick(name, opts, val) {
+  return '<div class="pick">' + opts.map(([v, l]) =>
+    `<label><input type="radio" name="${name}" value="${esc(v)}" ${v === val ? 'checked' : ''}><span>${esc(l)}</span></label>`).join('') + '</div>';
+}
+const ACTS = (extra = '') => `<div class="acts"><button class="main mag">저장</button>${extra}<button type="button" class="hold" data-hold="del">꾹 눌러 지우기</button></div>`;
+
+function addShop(name, kind) {
+  name = String(name || '').trim();
+  if (!name || db.shop.some(x => x.name === name && !x.done)) return false;
+  put('shop', { id: crypto.randomUUID(), name, kind, done: false, at: Date.now() });
+  return true;
+}
+
+function stockSheet(it, ev) {
+  const places = ['냉장', '냉동', '실온'].map(p => [p, p]);
+  sheet(`<h2>${esc(it.name)}</h2>
+    <div class="two">${field('이름', 'name', it.name, 'required')}${field('양', 'qty', it.qty)}</div>
+    ${pick('place', places, it.place || '냉장')}
+    ${field('유통기한', 'exp', okDate(it.exp), 'type="date"')}
+    <div class="quick"><button type="button" data-days="3">3일 뒤</button><button type="button" data-days="7">1주 뒤</button><button type="button" data-days="30">1달 뒤</button><button type="button" data-days="">없음</button></div>
+    ${field('메모', 'memo', it.memo)}
+    ${ACTS('<button type="button" data-act="toShop">장보기에 담기</button>')}`, ev, {
+    save: v => put('stock', { ...it, ...v }),
+    toShop: () => { toast(addShop(it.name, 'food') ? '장보기에 담았어요' : '이미 담겨 있어요'); },
+    del: () => del('stock', it.id)
+  });
+}
+
+function shopSheet(it, ev) {
+  sheet(`<h2>${esc(it.name)}</h2>
+    ${field('이름', 'name', it.name, 'required')}
+    ${pick('kind', [['food', '식품'], ['supply', '생필품']], it.kind === 'supply' ? 'supply' : 'food')}
+    ${ACTS()}`, ev, {
+    save: v => put('shop', { ...it, ...v }),
+    del: () => del('shop', it.id)
+  });
+}
+
+function supplySheet(it, ev) {
+  sheet(`<h2>${esc(it.name)}</h2>
+    ${field('이름', 'name', it.name, 'required')}
+    ${field('메모', 'memo', it.memo, 'placeholder="어디 것, 몇 개씩 사는지"')}
+    ${ACTS()}`, ev, {
+    save: v => put('supply', { ...it, ...v }),
+    del: () => del('supply', it.id)
+  });
+}
+
+function calSheet(it, ev) {
+  sheet(`<h2>${esc(it.title)}</h2>
+    ${field('일정', 'title', it.title, 'required')}
+    <div class="two">${field('날짜', 'date', okDate(it.date), 'type="date" required')}${field('시간', 'time', it.time, 'type="time"')}</div>
+    ${field('메모', 'memo', it.memo)}
+    ${ACTS()}`, ev, {
+    save: v => put('cal', { ...it, ...v }),
+    del: () => del('cal', it.id)
+  });
+}
+
+function lines(s) { return String(s || '').split('\n').map(x => x.trim()).filter(Boolean); }
+function scale(s, k) {
+  if (k === 1) return s;
+  return String(s).replace(/(\d+)\/(\d+)|\d+(?:\.\d+)?/g, (m, a, b) => String(Math.round((b ? a / b : parseFloat(m)) * k * 10) / 10));
+}
+
+function recipeSheet(r, ev, n) {
+  const base = Number(r.base) > 0 ? Number(r.base) : 2;
+  n = n || base;
+  const ing = lines(r.ing).map(l => { const [a, ...b] = l.split('|'); return [a.trim(), b.join('|').trim()]; });
+  const have = db.stock.map(x => String(x.name || '')).filter(Boolean);
+  const miss = ing.map(x => x[0]).filter(nm => nm && !have.some(h => h.includes(nm) || nm.includes(h)));
+  const sub = [r.cat, r.min ? r.min + '분' : ''].filter(Boolean).map(esc).join(' · ');
+  sheet(`<h2>${esc(r.title)}</h2>
+    <p class="soft">${sub}</p>
+    <div class="serve"><button type="button" data-act="less" aria-label="줄이기">−</button><span>${n}인분</span><button type="button" data-act="more" aria-label="늘리기">+</button></div>
+    <ul class="ing">${ing.map(([a, b]) => `<li><span>${esc(a)}</span><span>${esc(scale(b, n / base))}</span></li>`).join('')}</ul>
+    <ol class="steps">${lines(r.steps).map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+    ${miss.length ? `<p class="miss">집에 없는 것 <b>${miss.map(esc).join(', ')}</b></p>` : ''}
+    <div class="acts">${miss.length ? '<button type="button" class="main mag" data-act="shop">장보기에 담기</button>' : ''}<button type="button" data-act="edit">고치기</button><button type="button" data-act="close">닫기</button></div>`, ev, {
+    less: () => { recipeSheet(r, null, Math.max(1, n - 1)); return false; },
+    more: () => { recipeSheet(r, null, Math.min(20, n + 1)); return false; },
+    shop: () => { const c = miss.filter(nm => addShop(nm, 'food')).length; toast(c ? `${c}개 담았어요` : '이미 담겨 있어요'); },
+    edit: () => { recipeForm(r, null); return false; },
+    close: () => {}
+  }, !ev);
+}
+
+function recipeForm(r, ev) {
+  const isNew = !r;
+  r = r || { id: crypto.randomUUID(), title: '', cat: '', min: '', base: 2, ing: '', steps: '', fav: false };
+  sheet(`<h2>${isNew ? '새 레시피' : esc(r.title)}</h2>
+    ${field('이름', 'title', r.title, 'required')}
+    <div class="two">${field('종류', 'cat', r.cat, 'placeholder="국, 반찬"')}${field('걸리는 시간(분)', 'min', r.min, 'inputmode="numeric"')}${field('몇 인분', 'base', r.base, 'inputmode="numeric"')}</div>
+    <label>재료, 한 줄에 하나씩 이름 | 양<textarea name="ing" placeholder="두부 | 1모&#10;대파 | 1/2대">${esc(r.ing)}</textarea></label>
+    <label>만드는 법, 한 줄에 한 단계<textarea name="steps">${esc(r.steps)}</textarea></label>
+    <div class="acts"><button class="main mag">저장</button>${isNew ? '<button type="button" data-act="close">닫기</button>' : '<button type="button" class="hold" data-hold="del">꾹 눌러 지우기</button>'}</div>`, ev, {
+    save: v => put('recipes', { ...r, ...v, min: parseInt(v.min, 10) || '', base: parseInt(v.base, 10) || 2 }),
+    del: () => del('recipes', r.id),
+    close: () => {}
+  }, !ev && !isNew);
+}
+
+/* 누르기 */
+const DO = {
+  edit(kind, it, e) { ({ stock: stockSheet, shop: shopSheet, supply: supplySheet, cal: calSheet })[kind](it, e); },
+  view(kind, it, e) { recipeSheet(it, e); },
+  check(kind, it) { pulse = it.id; put('shop', { ...it, done: !it.done }); },
+  fav(kind, it) { if (!it.fav) pulse = it.id; put('recipes', { ...it, fav: !it.fav }); },
+  cycle(kind, it) {
+    const next = { ok: 'low', low: 'none', none: 'ok' }[it.st] || 'low';
+    pulse = it.id;
+    put('supply', { ...it, st: next });
+    if (next !== 'ok' && addShop(it.name, 'supply')) toast('장보기에 담았어요');
+  }
+};
+
+function splitQty(s) {
+  s = s.trim();
+  const m = s.match(/^(.*\S)\s+(\d\S*)$/);
+  return m ? { name: m[1], qty: m[2] } : { name: s, qty: '' };
+}
+
+const ADD = {
+  stock: f => ({ ...splitQty(f.text.value), place: st.place === '전체' ? '냉장' : st.place, exp: '', memo: '' }),
+  shop: f => ({ name: f.text.value.trim(), kind: st.shopKind, done: false, at: Date.now() }),
+  supply: f => ({ name: f.text.value.trim(), st: 'ok', memo: '' }),
+  cal: f => ({ title: f.text.value.trim(), date: st.day, time: f.time.value, memo: '' })
+};
+
+function tidy() {
+  const done = db.shop.filter(x => x.done);
+  let moved = 0;
+  for (const x of done) {
+    if (x.kind === 'supply') {
+      const s = db.supply.find(y => y.name === x.name);
+      if (s) put('supply', { ...s, st: 'ok' });
+    } else {
+      put('stock', { id: crypto.randomUUID(), ...splitQty(String(x.name || '')), place: '냉장', exp: '', memo: '' });
+      moved++;
+    }
+    del('shop', x.id);
+  }
+  toast(moved ? `${moved}가지를 냉장고에 넣었어요` : '정리했어요');
+}
+
+function wire() {
+  $('#app').addEventListener('click', e => {
+    const q = s => e.target.closest(s);
+    let b;
+    if ((b = q('[data-tab]'))) return setTab(b.dataset.tab);
+    if ((b = q('[data-seg]'))) { st[b.dataset.seg] = b.dataset.v; return render(); }
+    if ((b = q('[data-m]'))) {
+      const k = Number(b.dataset.m);
+      if (!k) { const d = new Date(); st.ym = [d.getFullYear(), d.getMonth()]; st.day = today(); }
+      else { const d = new Date(st.ym[0], st.ym[1] + k, 1); st.ym = [d.getFullYear(), d.getMonth()]; }
+      return render();
+    }
+    if ((b = q('[data-day]'))) { st.day = b.dataset.day; return render(); }
+    if (q('#newRecipe')) return recipeForm(null, e);
+    if (q('#tidy')) return tidy();
+    if (q('#out')) return signOut();
+    if (q('#qBtn')) {
+      const on = $('#search').classList.toggle('on');
+      if (on) $('#q').focus(); else { st.q = ''; $('#q').value = ''; render(); }
+      return;
+    }
+    if (!(b = q('[data-do]'))) return;
+    const li = b.closest('li'), kind = li.parentNode.dataset.kind;
+    const it = db[kind].find(x => x.id === li.dataset.id);
+    if (it) DO[b.dataset.do](kind, it, e);
+  });
+
+  $('#q').addEventListener('input', e => { st.q = e.target.value.trim(); render(); });
+
+  document.addEventListener('submit', e => {
+    e.preventDefault();
+    const f = e.target;
+    if (f.id === 'sheet') { if (cur) { cur.save(values()); closeSheet(); } return; }
+    if (f.id === 'loginForm') return login(f);
+    const kind = f.dataset.add;
+    if (!kind || !f.text.value.trim()) return;
+    put(kind, { id: crypto.randomUUID(), ...ADD[kind](f) });
+    f.reset();
+    f.text.focus();
+  });
+
+  $('#dim').addEventListener('click', e => {
+    if (e.target.id === 'dim') return closeSheet();
+    const d = e.target.closest('[data-days]');
+    if (d) { $('#sheet').elements.exp.value = d.dataset.days ? plus(Number(d.dataset.days)) : ''; return; }
+    const a = e.target.closest('[data-act]');
+    if (a && cur && cur[a.dataset.act](values()) !== false) closeSheet();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && cur) closeSheet(); });
+
+  // 자석 버튼, 마우스만
+  let mag = null;
+  const drop = () => { if (mag) { mag.style.transform = ''; mag = null; } };
+  document.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const b = e.target.closest ? e.target.closest('.mag') : null;
+    if (b !== mag) drop();
+    if (!b) return;
+    mag = b;
+    const r = b.getBoundingClientRect();
+    b.style.transform = `translate(${(e.clientX - r.left - r.width / 2) * .22}px, ${(e.clientY - r.top - r.height / 2) * .3}px)`;
+  });
+  document.addEventListener('pointerleave', drop);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    if (st.day < today() && st.tab !== 'cal') st.day = today();
+    poll();
+  });
+  setInterval(poll, 5000);
+}
+
+async function login(f) {
+  const btn = f.querySelector('button'), msg = $('#loginMsg');
+  msg.textContent = '';
+  btn.classList.add('busy');
+  try {
+    await auth('password', { email: C.email, password: $('#pw').value });
+    $('#pw').value = '';
+    start();
+  } catch (e) {
+    msg.textContent = e.status === 400 ? '비밀번호가 맞지 않아요' : e.status === 429 ? '잠시 뒤에 다시 해 주세요' : '연결하지 못했어요';
+  } finally {
+    btn.classList.remove('busy');
+  }
+}
+
+function show() {
+  $('#login').hidden = !!sess;
+  $('#app').hidden = !sess;
+  if (!sess && !(C.url && C.key && C.email)) $('#loginMsg').textContent = 'docs/config.js를 먼저 채워 주세요';
+}
+
+async function start() {
+  show();
+  if (!sess) return;
+  const d = new Date();
+  st.ym = [d.getFullYear(), d.getMonth()];
+  st.day = today();
+  let t = location.hash.slice(1);
+  if (!TABS.includes(t)) { try { t = localStorage.getItem('fridge.tab'); } catch {} }
+  setTab(t);
+  await poll();
+  if (sess && !loaded) toast('불러오지 못했어요');
+}
+
+st.ym = [new Date().getFullYear(), new Date().getMonth()];
+wire();
+start();
