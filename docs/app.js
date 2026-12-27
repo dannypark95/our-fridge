@@ -9,20 +9,20 @@ function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-const TABS = ['home', 'stock', 'recipes', 'shop', 'supply', 'cal', 'money'];
-// 아래 탭 다섯 개. 부엌과 장보기는 안에서 두 화면을 오간다
-const NAV = { home: ['home'], kitchen: ['stock', 'recipes'], shop: ['shop', 'supply'], cal: ['cal'], money: ['money'] };
+const TABS = ['home', 'shop', 'stock', 'supply', 'recipes', 'cal', 'todo', 'money'];
+// 아래 탭 네 개: 오늘, 살림, 계획, 가계부. 살림과 계획은 안에서 화면을 오간다
+const NAV = { home: ['home'], house: ['shop', 'stock', 'supply', 'recipes'], plan: ['cal', 'todo'], money: ['money'] };
 const GROUPS = Object.keys(NAV);
 const groupOf = t => GROUPS.find(g => NAV[g].includes(t));
 const WD = '일월화수목금토';
-const blank = () => ({ stock: [], shop: [], supply: [], recipes: [], cal: [], money: [], pot: [] });
+const blank = () => ({ stock: [], shop: [], supply: [], recipes: [], cal: [], money: [], pot: [], todo: [] });
 
 let db = blank();
 let sess = null;
 try { sess = JSON.parse(localStorage.getItem('fridge.s')); } catch {}
 let rev = null, pending = 0, loaded = false, pulse = null, refreshing = null, arrived = false;
 
-const st = { tab: 'home', sub: {}, place: '전체', shopKind: 'food', fav: 'all', q: '', day: today(), ym: null, mm: null, mtype: 'out', pot: '' };
+const st = { tab: 'home', sub: {}, place: '전체', shopKind: 'food', fav: 'all', q: '', day: today(), ym: null, mm: null, mtype: 'out', pot: '', tdue: 'today', twho: '', showDone: false };
 
 /* 날짜 */
 function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
@@ -76,6 +76,10 @@ async function load() {
   db = n;
   loaded = true;
   render();
+  // 처음 한 번만 이 휴대폰 주인을 묻는다. 누가 했는지 남기는 데 쓴다
+  try {
+    if (!me() && !localStorage.getItem('fridge.asked')) { localStorage.setItem('fridge.asked', '1'); meSheet(null); }
+  } catch {}
 }
 
 async function poll() {
@@ -154,13 +158,18 @@ function rShop() {
 }
 
 const ST = { ok: '넉넉함', low: '조금 남음', none: '없음' };
+// 생필품 상태는 글자 대신 통에 남은 양으로 그린다
+function jar(s) {
+  const h = s === 'none' ? 0 : s === 'low' ? 3.5 : 9.5;
+  return `<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M9.5 2.5h5v3L17 8v12a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 20V8l2.5-2.5z"/>${h ? `<rect class="fill" x="9" y="${19.5 - h}" width="6" height="${h}" rx="1"/>` : ''}</svg>`;
+}
 function rSupply() {
   const rank = { none: 0, low: 1, ok: 2 };
   const a = db.supply.filter(x => match(x.name))
     .sort((x, y) => ((rank[x.st] ?? 2) - (rank[y.st] ?? 2)) || String(x.name).localeCompare(String(y.name), 'ko'));
   return a.map(x => {
     const s = ST[x.st] ? x.st : 'ok';
-    return `<li data-id="${esc(x.id)}"><button type="button" class="txt" data-do="edit"><b>${esc(x.name)}</b><small class="soft">${esc(x.memo)}</small></button><button type="button" class="state ${s === 'none' ? 'out' : s} ${pulse === x.id ? 'squash' : ''}" data-do="cycle">${ST[s]}</button></li>`;
+    return `<li data-id="${esc(x.id)}"><button type="button" class="txt" data-do="edit"><b>${esc(x.name)}</b><small class="soft">${esc(x.memo)}</small></button><button type="button" class="state ${s === 'none' ? 'out' : s} ${pulse === x.id ? 'squash' : ''}" data-do="cycle" aria-label="${ST[s]}">${jar(s)}</button></li>`;
   }).join('') || empty('휴지, 세제처럼 떨어지면 곤란한 것을 적어 두세요');
 }
 
@@ -181,7 +190,7 @@ function calRow(x, withDate) {
 function rCal() {
   const [y, m] = st.ym;
   const first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
-  const marks = new Set(db.cal.map(x => x.date).concat(db.stock.map(x => x.exp)).filter(okDate));
+  const marks = dayMarks();
   const t = today();
   let h = [...WD].map(w => `<span>${w}</span>`).join('') + '<b></b>'.repeat(first);
   for (let d = 1; d <= days; d++) {
@@ -195,6 +204,7 @@ function rCal() {
   const ev = db.cal.filter(x => x.date === st.day).sort(byTime).map(x => calRow(x, false));
   const ex = db.stock.filter(x => x.exp === st.day).map(x => `<li><span class="txt"><b>${esc(x.name)}</b><small class="red">유통기한</small></span></li>`);
   $('#l-cal').innerHTML = loaded ? ev.concat(ex).join('') : '';
+  $('#l-caltodo').innerHTML = db.todo.filter(x => x.due === st.day).sort((a, b) => !!a.done - !!b.done).map(todoRow).join('');
 
   const next = db.cal.filter(x => okDate(x.date) && x.date > t && x.date !== st.day)
     .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : byTime(a, b)).slice(0, 5);
@@ -206,9 +216,9 @@ function title() {
   const left = db.shop.filter(x => !x.done).length;
   const low = db.supply.filter(x => x.st === 'low' || x.st === 'none').length;
   const u = urgent().length;
-  $('#n-kitchen').textContent = u || '';
-  $('#n-shop').textContent = left || '';
-  $('#n-cal').textContent = db.cal.filter(x => x.date === today()).length || '';
+  const open = db.todo.filter(x => !x.done);
+  $('#n-house').textContent = left || '';
+  $('#n-plan').textContent = (db.cal.filter(x => x.date === today()).length + open.filter(x => okDate(x.due) && x.due <= today()).length) || '';
   if (!loaded) return '우리집 냉장고';
   switch (st.tab) {
     case 'home': return nice(today());
@@ -216,6 +226,7 @@ function title() {
     case 'shop': return left ? `살 것 ${left}개` : '살 것 없음';
     case 'supply': return low ? `떨어져 가는 것 ${low}개` : '생필품 넉넉해요';
     case 'recipes': return db.recipes.length ? `레시피 ${db.recipes.length}개` : '레시피';
+    case 'todo': return open.length ? `할 일 ${open.length}개` : '할 일을 다 했어요';
     case 'money': return `${st.mm[1] + 1}월 지출 ${won(sum(db.money.filter(x => x.type !== 'in' && inMonth(x, st.mm))))}`;
     default: return `${st.ym[0]}년 ${st.ym[1] + 1}월`;
   }
@@ -341,11 +352,15 @@ function render() {
   if (!db.pot.some(p => p.id === st.pot)) st.pot = db.pot[0] ? db.pot[0].id : '';
   $('#potSeg').innerHTML = db.pot.length > 1 ? db.pot.map(p => `<button type="button" data-seg="pot" data-v="${esc(p.id)}">${esc(p.name)}</button>`).join('') : '';
   $('#me').textContent = me() ? me() + '의 휴대폰' : '이 휴대폰 이름 정하기';
+  const ns = names();
+  if (st.twho && !ns.includes(st.twho) && st.twho !== '같이') st.twho = '';
+  $('#whoSeg').innerHTML = ns.length ? [['', '누구나'], ...ns.map(n => [n, n]), ['같이', '같이']].map(([v, l]) => `<button type="button" data-seg="twho" data-v="${esc(v)}">${esc(l)}</button>`).join('') : '';
   $$('[data-seg]').forEach(b => b.classList.toggle('on', st[b.dataset.seg] === b.dataset.v));
-  const lists = { stock: rStock, shop: rShop, supply: rSupply, recipes: rRecipes, money: rMoney };
+  const lists = { stock: rStock, shop: rShop, supply: rSupply, recipes: rRecipes, money: rMoney, todo: rTodo };
   for (const k in lists) $('#l-' + k).innerHTML = loaded ? lists[k]() : SK;
   rCal();
-  $('#home').innerHTML = rHome();
+  $('#today').innerHTML = rHome();
+  $('#week').innerHTML = rWeek();
   const th = document.documentElement.dataset.theme || 'tomato';
   $$('[data-pick]').forEach(b => b.classList.toggle('on', b.dataset.pick === th));
   $('#tidy').hidden = !db.shop.some(x => x.done);
@@ -363,7 +378,7 @@ function setTab(t) {
   const g = groupOf(t);
   st.tab = t; st.sub[g] = t; st.q = '';
   $('#q').value = ''; $('#search').classList.remove('on');
-  $('#search').hidden = t === 'home' || t === 'cal' || t === 'money';
+  $('#search').hidden = t === 'home' || t === 'cal' || t === 'todo' || t === 'money';
   $$('[data-view]').forEach(s => { s.hidden = s.dataset.view !== t; });
   $$('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   $$('[data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === g));
@@ -372,7 +387,69 @@ function setTab(t) {
   render();
 }
 
+/* 할 일 */
+function names() {
+  const s = new Set();
+  if (me()) s.add(me());
+  for (const x of db.money) if (x.who) s.add(x.who);
+  for (const x of db.todo) if (x.who && x.who !== '같이') s.add(x.who);
+  return [...s].slice(0, 4);
+}
+function dueText(s) {
+  const d = dday(s);
+  if (d < 0) return [`${-d}일 지남`, true];
+  if (d === 0) return ['오늘', false];
+  if (d === 1) return ['내일', false];
+  const p = parse(s);
+  return [`${p.getMonth() + 1}월 ${p.getDate()}일`, false];
+}
+function todoRow(x) {
+  const due = okDate(x.due) && !x.done ? dueText(x.due) : null;
+  const who = esc(x.who || '누구나');
+  return `<li data-id="${esc(x.id)}" class="${x.done ? 'done' : ''}"><button type="button" class="chk ${x.done ? 'on' : ''} ${pulse === x.id ? 'squash' : ''}" data-do="check" aria-label="했어요"></button><button type="button" class="txt" data-do="edit"><b>${esc(x.title)}</b><small><span class="soft">${who}</span>${due ? `<span class="soft"> · </span><span class="${due[1] ? 'red' : 'soft'}">${esc(due[0])}</span>` : ''}</small></button></li>`;
+}
+function todoSort(a, b) {
+  const ka = okDate(a.due) || '9', kb = okDate(b.due) || '9';
+  return ka < kb ? -1 : ka > kb ? 1 : (a.at || 0) - (b.at || 0);
+}
+function rTodo() {
+  const t = today();
+  const open = db.todo.filter(x => !x.done).sort(todoSort);
+  const now = open.filter(x => okDate(x.due) && x.due <= t), later = open.filter(x => !(okDate(x.due) && x.due <= t));
+  const done = db.todo.filter(x => x.done).sort((a, b) => (b.at || 0) - (a.at || 0));
+  return ((now.length ? '<li class="head">오늘까지</li>' + now.map(todoRow).join('') : '') +
+    (later.length ? '<li class="head">나중에</li>' + later.map(todoRow).join('') : '') +
+    (done.length ? `<li class="head"><button type="button" id="doneToggle">한 일 ${done.length}개 ${st.showDone ? '접기' : '보기'}</button></li>` + (st.showDone ? done.slice(0, 30).map(todoRow).join('') : '') : '')) ||
+    empty('할 일을 적어 보세요. 분리수거, 화분 물 주기 같은 것');
+}
+function todoSheet(it, ev) {
+  const who = [['', '누구나'], ...names().map(n => [n, n]), ['같이', '같이']];
+  sheet(`<h2>${esc(it.title)}</h2>
+    ${field('할 일', 'title', it.title, 'required')}
+    ${pick('who', who, who.some(w => w[0] === it.who) ? it.who : '')}
+    ${field('언제까지', 'due', okDate(it.due), 'type="date"')}
+    <div class="quick"><button type="button" data-days="0">오늘</button><button type="button" data-days="1">내일</button><button type="button" data-days="7">1주 뒤</button><button type="button" data-days="">없음</button></div>
+    ${ACTS()}`, ev, {
+    save: v => put('todo', { ...it, ...v }),
+    del: () => del('todo', it.id)
+  });
+}
+
+function dayMarks() {
+  return new Set(db.cal.map(x => x.date).concat(db.stock.map(x => x.exp), db.todo.filter(x => !x.done).map(x => x.due)).filter(okDate));
+}
+
 /* 오늘: 열자마자 챙길 것만 보여 준다. 누르면 그 화면으로 간다 */
+function rWeek() {
+  const t = today(), now = new Date(), marks = dayMarks();
+  let h = [...WD].map(w => `<span>${w}</span>`).join('');
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay() + i), s = ymd(d);
+    h += `<button type="button" data-day="${s}" class="${s === t ? 'sel' : ''} ${marks.has(s) ? 'has' : ''}"><i>${d.getDate()}</i></button>`;
+  }
+  return h;
+}
+
 function rHome() {
   if (!loaded) return '<ul>' + SK + '</ul>';
   const t = today(), now = new Date();
@@ -380,15 +457,18 @@ function rHome() {
   const block = (tab, head, body) => `<button type="button" class="blk" data-tab="${tab}"><span class="h">${esc(head)}</span>${body}</button>`;
   const out = [];
 
-  const u = urgent().sort((a, b) => a.exp < b.exp ? -1 : 1);
-  if (u.length) out.push(block('stock', `빨리 먹을 것 ${u.length}개`,
-    u.slice(0, 4).map(x => line(x.name, expText(x.exp)[0], true)).join('') + (u.length > 4 ? `<span class="more soft">그 밖에 ${u.length - 4}개</span>` : '')));
-
   const byTime = (a, b) => String(a.time || '').localeCompare(String(b.time || ''));
   const ev = db.cal.filter(x => x.date === t).sort(byTime);
   const nx = db.cal.filter(x => okDate(x.date) && x.date > t).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : byTime(a, b))[0];
   if (ev.length) out.push(block('cal', `오늘 일정 ${ev.length}개`, ev.map(x => line(x.title, x.time)).join('')));
   else if (nx) out.push(block('cal', '다가오는 일정', line(nx.title, nice(nx.date))));
+
+  const td = db.todo.filter(x => !x.done && okDate(x.due) && x.due <= t).sort(todoSort);
+  if (td.length) out.push(block('todo', `오늘 할 일 ${td.length}개`, '') + '<ul data-kind="todo">' + td.slice(0, 5).map(todoRow).join('') + '</ul>');
+
+  const u = urgent().sort((a, b) => a.exp < b.exp ? -1 : 1);
+  if (u.length) out.push(block('stock', `빨리 먹을 것 ${u.length}개`,
+    u.slice(0, 4).map(x => line(x.name, expText(x.exp)[0], true)).join('') + (u.length > 4 ? `<span class="more soft">그 밖에 ${u.length - 4}개</span>` : '')));
 
   const left = db.shop.filter(x => !x.done);
   if (left.length) out.push(block('shop', `살 것 ${left.length}개`,
@@ -555,9 +635,9 @@ function recipeForm(r, ev) {
 
 /* 누르기 */
 const DO = {
-  edit(kind, it, e) { ({ stock: stockSheet, shop: shopSheet, supply: supplySheet, cal: calSheet, money: moneySheet })[kind](it, e); },
+  edit(kind, it, e) { ({ stock: stockSheet, shop: shopSheet, supply: supplySheet, cal: calSheet, money: moneySheet, todo: todoSheet })[kind](it, e); },
   view(kind, it, e) { recipeSheet(it, e); },
-  check(kind, it) { pulse = it.id; put('shop', { ...it, done: !it.done }); },
+  check(kind, it) { pulse = it.id; put(kind, { ...it, done: !it.done }); },
   fav(kind, it) { if (!it.fav) pulse = it.id; put('recipes', { ...it, fav: !it.fav }); },
   cycle(kind, it) {
     const next = { ok: 'low', low: 'none', none: 'ok' }[it.st] || 'low';
@@ -578,6 +658,7 @@ const ADD = {
   shop: f => ({ name: f.text.value.trim(), kind: st.shopKind, done: false, at: Date.now() }),
   supply: f => ({ name: f.text.value.trim(), st: 'ok', memo: '' }),
   cal: f => ({ title: f.text.value.trim(), date: st.day, time: f.time.value, memo: '' }),
+  todo: f => ({ title: f.text.value.trim(), who: st.twho, due: st.tdue === 'today' ? today() : '', done: false, at: Date.now() }),
   money: f => {
     const p = parseMoney(f.text.value);
     if (!p) { toast('금액도 같이 적어 주세요'); return null; }
@@ -619,7 +700,13 @@ function wire() {
       else { const d = new Date(st.ym[0], st.ym[1] + k, 1); st.ym = [d.getFullYear(), d.getMonth()]; }
       return render();
     }
-    if ((b = q('[data-day]'))) { st.day = b.dataset.day; return render(); }
+    if ((b = q('[data-day]'))) {
+      st.day = b.dataset.day;
+      const d = parse(st.day);
+      st.ym = [d.getFullYear(), d.getMonth()];
+      return st.tab === 'cal' ? render() : setTab('cal');
+    }
+    if (q('#doneToggle')) { st.showDone = !st.showDone; return render(); }
     if ((b = q('[data-mm]'))) {
       const k = Number(b.dataset.mm), d = k ? new Date(st.mm[0], st.mm[1] + k, 1) : new Date();
       st.mm = [d.getFullYear(), d.getMonth()];
@@ -669,7 +756,7 @@ function wire() {
   $('#dim').addEventListener('click', e => {
     if (e.target.id === 'dim') return closeSheet();
     const d = e.target.closest('[data-days]');
-    if (d) { $('#sheet').elements.exp.value = d.dataset.days ? plus(Number(d.dataset.days)) : ''; return; }
+    if (d) { $('#sheet input[type=date]').value = d.dataset.days ? plus(Number(d.dataset.days)) : ''; return; }
     const a = e.target.closest('[data-act]');
     if (a && cur && cur[a.dataset.act](values()) !== false) closeSheet();
   });

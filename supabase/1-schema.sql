@@ -11,12 +11,12 @@ create table if not exists public.docs (
   data jsonb not null default '{}'::jsonb,
   updated timestamptz not null default now(),
   primary key (kind, id),
-  constraint docs_kind check (kind in ('stock', 'shop', 'supply', 'recipes', 'cal', 'money', 'pot')),
+  constraint docs_kind check (kind in ('stock', 'shop', 'supply', 'recipes', 'cal', 'money', 'pot', 'todo')),
   constraint docs_size check (pg_column_size(data) < 20000)
 );
 
 alter table public.docs drop constraint if exists docs_kind;
-alter table public.docs add constraint docs_kind check (kind in ('stock', 'shop', 'supply', 'recipes', 'cal', 'money', 'pot'));
+alter table public.docs add constraint docs_kind check (kind in ('stock', 'shop', 'supply', 'recipes', 'cal', 'money', 'pot', 'todo'));
 
 alter table public.members enable row level security;
 alter table public.docs enable row level security;

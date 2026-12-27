@@ -111,7 +111,9 @@ ul.arrive li:nth-child(n+5) { animation-delay: .16s; }
   content: ''; position: absolute; left: 10px; top: 5px; width: 7px; height: 13px;
   border: solid var(--white); border-width: 0 3px 3px 0; transform: rotate(45deg);
 }
-.state { flex: none; font-weight: 600; padding: 8px 2px 8px 12px; }
+.state { flex: none; padding: 6px 0 6px 12px; }
+.state svg { display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.state svg .fill { fill: currentColor; stroke: none; }
 .state.low, .state.out { color: var(--warn, var(--red)); }
 .squash { animation: squash .38s ease-out; }
 @keyframes squash {
@@ -162,7 +164,7 @@ ul.arrive li:nth-child(n+5) { animation-delay: .16s; }
 nav {
   position: fixed; left: 50%; bottom: 0; transform: translateX(-50%);
   width: min(100%, 480px); background: var(--white);
-  display: grid; grid-template-columns: repeat(5, 1fr);
+  display: grid; grid-template-columns: repeat(4, 1fr);
   padding-bottom: env(safe-area-inset-bottom); z-index: 5;
 }
 nav button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 11px 0 8px; font-size: 14px; white-space: nowrap; }
@@ -170,7 +172,7 @@ nav button.on { color: var(--red); }
 nav svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 nav svg .dot { fill: currentColor; stroke: none; }
 nav em { position: absolute; top: 5px; left: calc(50% + 13px); font-style: normal; font-size: 14px; color: var(--warn, var(--red)); }
-.glide { position: absolute; top: 0; left: 0; width: 20%; height: 3px; background: var(--red); transition: transform .38s cubic-bezier(.3, 1.35, .5, 1); }
+.glide { position: absolute; top: 0; left: 0; width: 25%; height: 3px; background: var(--red); transition: transform .38s cubic-bezier(.3, 1.35, .5, 1); }
 
 /* 탭 안에서 고르기 */
 .sub { display: flex; gap: 20px; margin-bottom: 14px; }
@@ -182,8 +184,11 @@ nav em { position: absolute; top: 5px; left: calc(50% + 13px); font-style: norma
 .blk .h { display: block; font-family: 'Do Hyeon', sans-serif; font-size: 24px; line-height: 1.25; margin-bottom: 6px; }
 .blk .row { padding: 3px 0; font-size: 17px; }
 .blk .more { display: block; padding: 3px 0; font-size: 17px; }
-#home .sk { list-style: none; }
+#today .sk { list-style: none; }
 #themes { margin-top: 40px; }
+#week { margin: 0 0 10px; }
+#today ul { margin: 0 0 4px; }
+.head button { font: inherit; }
 
 /* 창 */
 #dim { position: fixed; inset: 0; z-index: 10; background: rgb(29 27 25 / .58); display: flex; align-items: flex-end; justify-content: center; }
