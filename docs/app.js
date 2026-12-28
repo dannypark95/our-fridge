@@ -609,7 +609,9 @@ function rMoney() {
         : `${amt ? `<span class="ramt soft">${sign}${won(amt)}</span>` : ''}<button type="button" class="link" data-pay="${esc(r.id)}" ${ymAttr}>적기</button>`;
       return `<li class="rr ${paid || skip ? 'paid' : ''}"><span class="rd ${!flat && !paid && !skip && d <= t ? 'red' : ''}">${parse(d).getDate()}일</span><button type="button" class="txt" data-rule="${esc(r.id)}"><b>${esc(r.name)}</b><small class="soft">${sub}</small></button>${right}</li>`;
     };
-    const todo = rows.filter(x => !x.paid && !x.skip && x.d <= t).sort(byDate);
+    // 지난달은 그 달에 적은 것이 하나라도 있을 때만 챙긴다. 앱을 쓰기 전의 달까지 "적을 것"으로 조르지 않는다
+    const live = isNow || cur.length > 0;
+    const todo = live ? rows.filter(x => !x.paid && !x.skip && x.d <= t).sort(byDate) : [];
     const next = rows.filter(x => !x.paid && !x.skip && x.d > t).sort(byDate)[0];
     if (todo.length) h += `<h2 class="rh">적을 것<small class="soft">${todo.length}개</small></h2><ul class="rules">${todo.map(x => one(x, true)).join('')}</ul>`;
     const done = rows.filter(x => x.paid || x.skip).length;
