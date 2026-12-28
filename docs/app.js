@@ -87,7 +87,8 @@ async function api(path, opt = {}) {
 
 async function load() {
   const rows = await api('docs?select=kind,id,data');
-  if (queue.length || flushing) return;
+  // 받는 사이에 이쪽에서 고친 것이 있으면 덮지 않는다. 그때는 받은 것으로 치지 않아 다음에 다시 받는다
+  if (queue.length || flushing) return false;
   const n = blank();
   for (const r of rows) if (n[r.kind]) n[r.kind].push({ ...(r.data || {}), id: r.id });
   db = n;
@@ -106,7 +107,7 @@ async function poll() {
   if (queue.length) return;
   try {
     const r = await api('rpc/docs_rev', { method: 'POST', body: '{}' });
-    if (r !== rev || !loaded) { await load(); rev = r; }
+    if (r !== rev || !loaded) { if (await load() !== false) rev = r; }
   } catch {}
 }
 
@@ -1725,7 +1726,7 @@ function wire() {
   // 화면 전체에서 받는다. 내용이 짧은 화면의 빈 곳을 잡아도 동작해야 한다
   const app = document;
   app.addEventListener('touchstart', e => {
-    if (e.touches.length !== 1 || cur || $('#app').hidden || e.target.closest('#app ul > li:not(.head)') || e.target.closest('input, textarea, nav')) { sx = null; return; }
+    if (e.touches.length !== 1 || cur || $('#app').hidden || e.target.closest('li[data-id], li.rr') || e.target.closest('input, textarea, nav')) { sx = null; return; }
     sx = e.touches[0].clientX; sy = e.touches[0].clientY; s0 = Date.now();
     onGrid = !!e.target.closest('#grid');
   }, { passive: true });
