@@ -443,6 +443,53 @@ function ruleRow(r, ym, tag) {
   const sub = [tag ? (r.type === 'in' ? '들어오는 날' : '나가는 날') : `매달 ${day}일`, Number(r.amt) ? (r.type === 'in' ? '+' : '') + won(r.amt) : '달마다 다름', tag ? '' : r.who, tag ? '' : r.memo, moved].map(x => esc(x || '')).filter(Boolean).join(' · ');
   return `<${tag || 'div'} class="rule"><button type="button" class="txt" data-rule="${esc(r.id)}"><b>${esc(r.name)}</b><small class="soft">${sub}</small></button>${act}</${tag || 'div'}>`;
 }
+/* 예산. 묶음마다 한 달에 쓸 돈을 정한다. 월급 통장(pot)의 budget에 { 묶음: 금액 }으로 남긴다. 한도 카드(복지카드)로 쓴 돈은 세지 않는다 */
+const BUD = ['카드값', '고정비', '구독', '저축·용돈', '그 밖'];
+function budPot() { return db.pot.find(p => !Number(p.limit)); }
+function budSpent(ym) {
+  const lim = new Set(db.pot.filter(p => Number(p.limit)).map(p => p.id)), o = {};
+  for (const x of db.money) {
+    if (x.type === 'in' || !inMonth(x, ym) || lim.has(x.pot)) continue;
+    const r = x.rule && db.rule.find(y => y.id === x.rule), k = r && r.type !== 'in' ? ruleGrp(r) : '그 밖';
+    o[k] = (o[k] || 0) + (Number(x.amt) || 0);
+  }
+  return o;
+}
+function budSum() {
+  const el = $('#bsum');
+  if (!el) return;
+  const t = $$('#sheet [data-bud]').reduce((s, i) => s + num(i.value), 0), sal = cur && cur.bud;
+  el.innerHTML = !t ? '' : sal
+    ? `월급 ${won(sal)}에서 예산 <b>${won(t)}</b>을 쓰면 <b class="${sal - t < 0 ? 'red' : ''}">${won(Math.abs(sal - t))}</b> ${sal - t < 0 ? '모자라요' : '남아요'}`
+    : `예산 합계 <b>${won(t)}</b>`;
+}
+function budgetSheet(ev) {
+  const p = budPot();
+  if (!p) return toast('먼저 월급 통장을 추가해 주세요');
+  const b = p.budget || {}, sal = db.rule.find(r => r.type === 'in' && Number(r.amt));
+  const pd = new Date(st.mm[0], st.mm[1] - 1, 1), last = budSpent([pd.getFullYear(), pd.getMonth()]), now = budSpent(st.mm);
+  const rows = BUD.map((g, i) => {
+    const rs = db.rule.filter(r => r.type !== 'in' && ruleGrp(r) === g), fx = sum(rs), unk = rs.filter(r => !Number(r.amt)).length;
+    const hint = [g === '그 밖' ? '정해진 것 말고 따로 적는 돈' : rs.length ? [fx ? `정해진 것 ${won(fx)}` : '', unk ? `금액 모르는 것 ${unk}개` : ''].filter(Boolean).join(' + ') : '', now[g] ? `이번 달 ${won(now[g])}` : '', last[g] ? `지난달 ${won(last[g])}` : ''].filter(Boolean).join(' · ');
+    return field(g, 'b' + i, b[g] || '', 'inputmode="numeric" placeholder="안 정함" data-bud') + `<small class="soft hint">${esc(hint)}</small>`;
+  }).join('');
+  sheet(`<h2>예산 짜기</h2>
+    <p class="soft">묶음마다 한 달에 쓸 돈을 정해요. 비워 둔 묶음은 보지 않아요</p>
+    ${rows}
+    <p id="bsum" class="say"></p>
+    <div class="acts"><button class="main mag">저장</button><button type="button" data-act="close">닫기</button></div>`, ev, {
+    msg: '예산을 저장했어요',
+    bud: sal ? Number(sal.amt) : 0,
+    save: v => {
+      const nb = {};
+      BUD.forEach((g, i) => { const n = num(v['b' + i]); if (n) nb[g] = n; });
+      put('pot', { ...p, budget: nb });
+    },
+    close: () => {}
+  });
+  budSum();
+}
+
 function ruleSheet(r, ev) {
   const isNew = !r;
   r = r || { id: crypto.randomUUID(), name: '', amt: '', day: new Date().getDate(), type: 'out', pot: st.pot };
@@ -628,6 +675,16 @@ function rMoney() {
       return a.length ? `<li class="head">${g}</li>` + a.map(x => one(x)).join('') : '';
     }).join('') + '</ul>';
   }
+
+  // 예산: 정해 둔 묶음마다 이번 달에 얼마 남았는지. 안 정했으면 짜러 가는 한 줄만 둔다
+  const bp = budPot(), bud = bp && bp.budget && Object.keys(bp.budget).length ? bp.budget : null;
+  if (bud) {
+    const sp = budSpent(st.mm);
+    h += '<div class="card"><h2 class="rh">예산<button type="button" class="link" id="budEdit">고치기</button></h2>' + BUD.filter(g => bud[g]).map(g => {
+      const v = sp[g] || 0, left = bud[g] - v;
+      return `<div class="cat"><span class="row"><span class="cn">${catPic(g === '그 밖' ? '기타' : g)}${g}</span><span class="${left < 0 ? 'red' : ''}">${left < 0 ? won(-left) + ' 넘음' : won(left) + ' 남음'}</span></span><span class="bar ink ${left < 0 ? 'hot' : ''}"><i data-w="${pct(v, bud[g])}"></i></span><small class="soft">${won(bud[g])} 중 ${won(v)} 씀</small></div>`;
+    }).join('') + '</div>';
+  } else if (bp) h += `<button type="button" class="fold" id="budEdit"><span class="ft"><b>예산 짜기</b><small class="soft">묶음마다 한 달에 쓸 돈 정하기</small></span>${IC.go}</button>`;
 
   // 달마다 나간 돈: 여섯 달을 막대로. 보고 있는 달만 진하게, 막대를 누르면 그 달로 간다
   const outAll = db.money.filter(x => x.type !== 'in' && okDate(x.date));
@@ -1715,6 +1772,7 @@ function wire() {
       st.ym = [d.getFullYear(), d.getMonth()]; st.mm = st.ym.slice(); st.day = today();
       return render();
     }
+    if (q('#budEdit')) return budgetSheet(e);
     if ((b = q('[data-mm]'))) { st.mm = b.dataset.mm.split('-').map(Number); haptic(); return render(); }
     if ((b = q('[data-pot]'))) { const p = db.pot.find(x => x.id === b.dataset.pot); return p && potSheet(p, e); }
     if ((b = q('[data-pay]'))) {
@@ -1812,7 +1870,7 @@ function wire() {
     vv.addEventListener('scroll', fit);
     fit();
   }
-  $('#sheet').addEventListener('input', () => { if (cur && cur.kind) refreshQ(); });
+  $('#sheet').addEventListener('input', () => { if (cur && cur.kind) refreshQ(); if (cur && cur.bud !== undefined) budSum(); });
   $('#sheet').addEventListener('change', e => {
     if (cur && cur.kind) refreshQ();
     const tm = e.target.closest('.tm');

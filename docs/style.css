@@ -488,3 +488,6 @@ body { overflow-x: clip; }
 .hist { margin-top: 16px; font-size: 16px; }
 .hist b { display: block; font-size: 14px; margin-bottom: 4px; }
 .hist .row { padding: 3px 0; font-variant-numeric: tabular-nums; }
+.hint { display: block; font-size: 14px; margin-top: 4px; }
+.cat > small { display: block; font-size: 14px; }
+.rh .link { color: var(--ink); padding: 0 0 0 12px; font-size: 14px; }
