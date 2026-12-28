@@ -50,6 +50,16 @@ async function morning(): Promise<Msg | null> {
   });
   if (rules.length) parts.push("가계부에 적을 것 " + list(rules.map((d) => String(d.data.name))));
 
+  // 약정·구독이 끝나는 날: 매일 조르지 않게 30일 전, 7일 전, 하루 전, 그날에만 알린다
+  const t0 = Date.parse(today + "T00:00:00Z");
+  for (const d of of("rule")) {
+    const end = String(d.data.end || "");
+    if (!/^\d{4}-\d\d-\d\d$/.test(end)) continue;
+    const left = Math.round((Date.parse(end + "T00:00:00Z") - t0) / 864e5);
+    if (left === 30 || left === 7 || left === 1) parts.push(String(d.data.name) + " " + left + "일 뒤 끝나요");
+    else if (left === 0) parts.push(String(d.data.name) + " 오늘 끝나요");
+  }
+
   if (!parts.length) return null;
   return { title: "오늘 챙길 것", body: parts.join(" · ").slice(0, 180), tag: "morning" };
 }
