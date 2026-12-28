@@ -1699,7 +1699,13 @@ function wire() {
       put('rule', { ...r, skip: (r.skip || []).filter(x => x !== k) });
       return toast(`${r.name}, 다시 적을 것으로 돌렸어요`);
     }
-    if (q('#ruleAll')) { st.allRules = !st.allRules; haptic(); return render(); }
+    if (q('#ruleAll')) {
+      st.allRules = !st.allRules; haptic(); render();
+      // 펼칠 때 목록이 위에서 내려오며 나타난다
+      const u = $('#ruleAll + .rules');
+      if (u && u.animate && !calm.matches) u.animate([{ opacity: 0, transform: 'translateY(-8px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'ease-out' });
+      return;
+    }
     if ((b = q('[data-rule]'))) { const r = db.rule.find(x => x.id === b.dataset.rule); return r && ruleSheet(r, e); }
     if (q('#pushBtn')) return togglePush();
     if ((b = q('[data-fill]'))) {
