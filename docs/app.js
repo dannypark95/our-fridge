@@ -490,23 +490,31 @@ function budgetSheet(ev) {
   budSum();
 }
 
+// 약정이나 구독이 끝나는 날이 30일 안으로 다가왔거나 이미 지난 줄. 다시 약정하거나 갈아탈 때를 놓치지 않게 알린다
+function ruleEnds() {
+  return db.rule.filter(r => okDate(r.end)).map(r => ({ r, d: dday(r.end) })).filter(x => x.d <= 30).sort((a, b) => a.d - b.d);
+}
+function endText(d) { return d > 0 ? `${d}일 뒤 끝나요` : d === 0 ? '오늘 끝나요' : `${-d}일 전에 끝났어요`; }
+const RULE_NAMES = ['휴대폰 요금', '인터넷·TV', '관리비', '전기·가스', '보험', '넷플릭스', '유튜브 프리미엄', '디즈니플러스', '네이버플러스 멤버십', '쿠팡 와우', '정수기 렌탈'];
 function ruleSheet(r, ev) {
   const isNew = !r;
   r = r || { id: crypto.randomUUID(), name: '', amt: '', day: new Date().getDate(), type: 'out', pot: st.pot };
   // 이 줄로 적은 지난 기록 여섯 개(카드값이 달마다 어떻게 달랐는지)
   const hist = db.money.filter(x => x.rule === r.id && okDate(x.date)).sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 6);
   sheet(`<h2>${isNew ? '매달 정해진 것' : esc(r.name)}</h2>
-    ${field('이름', 'name', r.name, 'required placeholder="월급, 월세, 카드 이름"')}
+    ${field('이름', 'name', r.name, 'required placeholder="월급, 휴대폰 요금, 카드 이름" list="ruleNames"')}<datalist id="ruleNames">${RULE_NAMES.map(n => `<option value="${n}">`).join('')}</datalist>
     <div class="two">${field('금액', 'amt', r.amt || '', 'inputmode="numeric" placeholder="달마다 다르면 비워 두기"')}${field('매달 며칠', 'day', r.day, 'inputmode="numeric" required')}</div>
     ${pick('type', [['out', '나가는 돈'], ['in', '들어오는 돈']], r.type === 'in' ? 'in' : 'out')}
     ${db.pot.length ? pick('pot', db.pot.map(p => [p.id, p.name]), r.pot) : ''}
     ${pick('grp', [['', '묶음 알아서'], ...RULE_GRPS.filter(g => g !== '들어오는 돈').map(g => [g, g])], RULE_GRPS.includes(r.grp) ? r.grp : '')}
     ${whoPick(r.who)}
     ${field('메모', 'memo', r.memo || '', 'maxlength="30" placeholder="자동이체, 달러 카드"')}
+    ${field('약정·구독이 끝나는 날', 'end', okDate(r.end) || '', 'type="date"')}
+    <div class="quick"><button type="button" data-days="">끝나는 날 없음</button><button type="button" data-days="365">1년 뒤</button><button type="button" data-days="730">2년 뒤</button></div>
     ${hist.length ? `<div class="hist"><b>지난 기록</b>${hist.map(x => `<span class="row"><span>${parse(x.date).getFullYear() === new Date().getFullYear() ? '' : parse(x.date).getFullYear() + '년 '}${parse(x.date).getMonth() + 1}월</span><span>${won(x.amt)}</span></span>`).join('')}${hist.length > 1 ? `<span class="row soft"><span>평균</span><span>${won(sum(hist) / hist.length)}</span></span>` : ''}</div>` : ''}
     <div class="acts"><button class="main mag">저장</button>${isNew ? '<button type="button" data-act="close">닫기</button>' : '<button type="button" class="del" data-act="del">지우기</button>'}</div>`, ev, {
     msg: isNew ? '추가했어요' : '저장했어요',
-    save: v => put('rule', { ...r, ...v, name: v.name.trim(), memo: (v.memo || '').trim(), amt: num(v.amt) || '', day: Math.min(31, Math.max(1, num(v.day) || 1)) }),
+    save: v => put('rule', { ...r, ...v, name: v.name.trim(), memo: (v.memo || '').trim(), amt: num(v.amt) || '', day: Math.min(31, Math.max(1, num(v.day) || 1)), end: okDate(v.end) || '' }),
     del: () => del('rule', r.id),
     close: () => {}
   });
@@ -651,7 +659,8 @@ function rMoney() {
     const t = today(), rows = db.rule.map(r => ({ r, d: ruleDate(r, st.mm), paid: rulePaid(r, st.mm), skip: ruleSkip(r, st.mm) }));
     const byDate = (x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : 0, ymAttr = `data-ym="${st.mm[0]}-${st.mm[1]}"`;
     const one = ({ r, d, paid, skip }, flat) => {
-      const sub = [r.who === '같이' ? '' : r.who, r.memo].filter(Boolean).map(esc).join(' · ');
+      const ed = okDate(r.end) ? parse(r.end) : null;
+      const sub = [r.who === '같이' ? '' : r.who, r.memo, ed ? `${String(ed.getFullYear()).slice(2)}년 ${ed.getMonth() + 1}월까지` : ''].filter(Boolean).map(esc).join(' · ');
       const amt = paid ? paid.amt : Number(r.amt) || 0, sign = r.type === 'in' ? '+' : '';
       const right = paid
         ? `<span class="ramt ${sign ? 'plus' : ''}">${sign}${won(amt)}</span><span class="rok" aria-label="적음">${IC_OK}</span>`
@@ -663,6 +672,8 @@ function rMoney() {
     const live = isNow || cur.length > 0;
     const todo = live ? rows.filter(x => !x.paid && !x.skip && x.d <= t).sort(byDate) : [];
     const next = rows.filter(x => !x.paid && !x.skip && x.d > t).sort(byDate)[0];
+    const ends = isNow ? ruleEnds() : [];
+    if (ends.length) h += `<h2 class="rh">곧 끝나는 것<small class="soft">다시 약정하거나 바꿀 때</small></h2><ul class="rules">${ends.map(({ r, d }) => `<li class="rr"><span class="rd ${d <= 7 ? 'red' : ''}">${d >= 0 ? 'D-' + d : '지남'}</span><button type="button" class="txt" data-rule="${esc(r.id)}"><b>${esc(r.name)}</b><small class="soft">${esc(nice(r.end))}에 ${d < 0 ? '끝났어요' : '끝나요'}</small></button></li>`).join('')}</ul>`;
     if (todo.length) h += `<h2 class="rh">적을 것<small class="soft">${todo.length}개</small></h2><ul class="rules">${todo.map(x => one(x, true)).join('')}</ul>`;
     const done = rows.filter(x => x.paid || x.skip).length;
     const allDone = done === rows.length;
@@ -1042,7 +1053,8 @@ if (car && car.place) tiles.push(tile('data-car', IC.car, '주차', [car.place, 
       return line(p.name, won(lim - used) + ' 남음');
     }).join('');
     const todoMoney = due.length ? `<span class="more soft">${due.slice(0, 3).map(r => esc(r.name)).join(', ')}${due.length > 3 ? ' 등' : ''}</span>` : '';
-    money = block('money', due.length ? `가계부 적을 것 ${due.length}개` : `이번 달 ${won(spent)} 씀`, pots + todoMoney);
+    const endLine = ruleEnds().slice(0, 2).map(({ r, d }) => `<span class="more ${d <= 7 ? 'red' : ''}">${esc(r.name)} ${endText(d)}</span>`).join('');
+    money = block('money', due.length ? `가계부 적을 것 ${due.length}개` : `이번 달 ${won(spent)} 씀`, pots + todoMoney + endLine);
   }
   if (money) out.push(money);
 

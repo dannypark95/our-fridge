@@ -491,3 +491,5 @@ body { overflow-x: clip; }
 .hint { display: block; font-size: 14px; margin-top: 4px; }
 .cat > small { display: block; font-size: 14px; }
 .rh .link { color: var(--ink); padding: 0 0 0 12px; font-size: 14px; }
+.rr .rd.red, .rr .rd { white-space: nowrap; }
+.rules .rr .rd { min-width: 34px; width: auto; margin-right: 6px; }
