@@ -80,7 +80,7 @@ async function api(path, opt = {}) {
     headers: { apikey: C.key, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json', ...(opt.headers || {}) }
   });
   if (r.status === 401) { signOut(); throw new Error('401'); }
-  if (!r.ok) throw Object.assign(new Error(await r.text()), { http: true });
+  if (!r.ok) throw Object.assign(new Error(await r.text()), { http: true, status: r.status });
   const txt = await r.text();
   return txt ? JSON.parse(txt) : null;
 }
@@ -128,7 +128,8 @@ async function flush() {
           body: JSON.stringify(op.rows)
         });
       } catch (e) {
-        if (e.http) { toast('저장하지 못했어요. 다시 적어 주세요'); rev = null; }
+        // 서버가 잠깐 아픈 것(5xx, 429)은 연결이 끊긴 것처럼 줄에 남겨 다시 올린다. 내용이 틀려 거절된 것(4xx)만 버린다
+        if (e.http && e.status < 500 && e.status !== 429) { toast('저장하지 못했어요. 다시 적어 주세요'); rev = null; }
         else net = true;
       }
       if (net) {
@@ -1607,7 +1608,9 @@ function tidy(ev) {
       let moved = 0;
       for (const x of db.shop.filter(y => y.done)) {
         if (x.kind === 'supply') {
-          const s = db.supply.find(y => y.name === x.name);
+          // "휴지 30롤"처럼 양을 붙여 담아도 생필품의 "휴지"와 잇는다
+          const nm = String(x.name || '').trim(), base = splitQty(nm).name;
+          const s = db.supply.find(y => y.name === nm) || db.supply.find(y => y.name === base) || db.supply.find(y => y.name && nm.startsWith(y.name + ' '));
           if (s) put('supply', { ...s, st: 'ok' });
         } else {
           // 같은 이름이 이미 있으면 새로 만들지 않고 유통기한만 새로 산 것 기준으로 늦춘다

@@ -41,10 +41,12 @@ async function morning(): Promise<Msg | null> {
   if (todo.length) parts.push("할 일 " + list(todo.map((d) => String(d.data.title))));
 
   const lastDay = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).getUTCDate();
-  const paid = new Set(of("money").filter((d) => String(d.data.date || "").startsWith(ym)).map((d) => d.data.rule));
+  // 어느 달 몫인지(for)가 적혀 있으면 그것으로, 없으면 날짜로 본다. "이번 달은 없음"으로 건너뛴 달(skip)도 뺀다
+  const paid = new Set(of("money").filter((d) => d.data.for ? d.data.for === ym : String(d.data.date || "").startsWith(ym)).map((d) => d.data.rule));
   const rules = of("rule").filter((d) => {
     const day = Math.min(Math.max(1, Number(d.data.day) || 1), lastDay);
-    return ym + "-" + String(day).padStart(2, "0") === today && !paid.has(d.id);
+    const skipped = Array.isArray(d.data.skip) && d.data.skip.includes(ym);
+    return ym + "-" + String(day).padStart(2, "0") === today && !paid.has(d.id) && !skipped;
   });
   if (rules.length) parts.push("가계부에 적을 것 " + list(rules.map((d) => String(d.data.name))));
 
