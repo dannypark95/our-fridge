@@ -417,6 +417,8 @@ function payRule(r, ym, ev) {
       if (!amt) { toast('금액을 적어 주세요'); return false; }
       undoable(`${r.name} ${type === 'in' ? '+' : ''}${won(amt)} 적었어요`, () => {
         put('money', { id: crypto.randomUUID(), type, amt, memo: r.name, cat: type === 'in' ? '' : guessCat(r.name), date, pot: r.pot || '', who: me(), rule: r.id, for: ymKey(ym), at: Date.now() });
+        const t = today(), rest = db.rule.filter(x => !ruleDone(x, ym) && ruleDate(x, ym) <= t).length, all = db.rule.every(x => ruleDone(x, ym));
+        return `${r.name} ${type === 'in' ? '+' : ''}${won(amt)} 적었어요` + (all ? ' · 이번 달 다 적었어요' : rest ? ` · ${rest}개 남음` : ' · 지금 적을 것 끝');
       });
     },
     close: () => {}
@@ -607,8 +609,9 @@ function rMoney() {
     const next = rows.filter(x => !x.paid && !x.skip && x.d > t).sort(byDate)[0];
     if (todo.length) h += `<h2 class="rh">적을 것<small class="soft">${todo.length}개</small></h2><ul class="rules">${todo.map(x => one(x, true)).join('')}</ul>`;
     const done = rows.filter(x => x.paid || x.skip).length;
-    const note = [`${rows.length}개 중 ${done}개 끝`, next ? `다음은 ${parse(next.d).getDate()}일 ${esc(next.r.name)}` : ''].filter(Boolean).join(' · ');
-    h += `<button type="button" class="fold ${st.allRules ? 'on' : ''}" id="ruleAll" aria-expanded="${!!st.allRules}"><span><b>매달 정해진 것</b><small class="soft">${note}</small></span>${IC.go}</button>`;
+    const allDone = done === rows.length;
+    const note = allDone ? '이번 달 다 적었어요' : [`${rows.length}개 중 ${done}개 끝`, next ? `다음은 ${parse(next.d).getDate()}일 ${esc(next.r.name)}` : ''].filter(Boolean).join(' · ');
+    h += `<button type="button" class="fold ${st.allRules ? 'on' : ''}" id="ruleAll" aria-expanded="${!!st.allRules}">${allDone ? `<span class="okc">${IC_OK}</span>` : ''}<span class="ft"><b>매달 정해진 것</b><small class="soft">${note}</small></span>${IC.go}</button>`;
     if (st.allRules) h += '<ul class="rules">' + RULE_GRPS.map(g => {
       const a = rows.filter(x => ruleGrp(x.r) === g).sort(byDate);
       return a.length ? `<li class="head">${g}</li>` + a.map(x => one(x)).join('') : '';
@@ -649,10 +652,12 @@ function moneySheet(it, ev) {
   const isNew = !it;
   it = it || { id: crypto.randomUUID(), type: 'out', amt: '', memo: '', cat: '', date: today(), pot: st.pot, who: me(), at: Date.now() };
   sheet(`<h2>${isNew ? '가계부 적기' : esc(it.memo || it.cat || '수입')}</h2>
-    <div class="two">${field('내용', 'memo', it.memo, 'placeholder="점심, 이마트"')}${field('금액', 'amt', it.amt, 'inputmode="numeric" required placeholder="12000"')}</div>
+    ${field('금액', 'amt', it.amt, 'inputmode="numeric" required placeholder="0" class="amt"')}
+    ${field('내용', 'memo', it.memo, 'placeholder="점심, 이마트"')}
     ${pick('type', [['out', '지출'], ['in', '수입']], it.type === 'in' ? 'in' : 'out')}
-    ${pick('cat', [...(isNew ? [['', '분류 알아서']] : []), ...CATS.map(c => [c, c])], isNew ? '' : it.cat || '기타')}
     ${db.pot.length ? pick('pot', db.pot.map(p => [p.id, p.name]), it.pot) : ''}
+    <details class="opt" ${isNew ? '' : 'open'}><summary>분류<small class="soft">${isNew ? '안 고르면 내용을 보고 알아서' : ''}</small></summary>
+    ${pick('cat', [...(isNew ? [['', '알아서']] : []), ...CATS.map(c => [c, c])], isNew ? '' : it.cat || '기타')}</details>
     ${field('날짜', 'date', okDate(it.date), 'type="date" required')}
     ${isNew ? '<div class="acts"><button class="main mag">적기</button><button type="button" data-act="close">닫기</button></div>' : ACTS()}`, ev, {
     msg: '',
@@ -901,11 +906,13 @@ function rHome() {
   const line = (a, b, red) => `<span class="row"><span>${esc(a)}</span><span class="${red ? 'red' : 'soft'}">${esc(b || '')}</span></span>`;
   // 머리줄(그림, 제목, 화살표)을 누르면 그 화면으로 간다. after는 버튼 밖에 두는 내용(체크할 수 있는 줄)
   const block = (tab, head, body, after = '') => `<div class="card"><button type="button" class="blk" data-tab="${tab}"><span class="h">${IC[tab === 'cal' ? 'cal' : tab]}<span>${esc(head)}</span>${IC.go}</span>${body}</button>${after}</div>`;
-  const out = [];
+  const out = [], tiles = [];
   let money = '';
+  // 숫자 하나로 충분한 것은 작은 타일 두 칸으로, 내용을 읽어야 하는 것(일정, 할 일, 가계부)은 넓은 면으로 둔다
+  const tile = (attr, ic, head, big, sub, red) => `<button type="button" class="tile" ${attr}><span class="h">${ic}<span>${esc(head)}</span></span><strong class="${red ? 'red' : ''}">${esc(big)}</strong><small class="soft">${esc(sub || '')}</small></button>`;
 
   const car = db.car[0];
-  if (car && car.place) out.push(`<div class="card"><button type="button" class="blk" data-car><span class="h">${IC.car}<span>주차</span>${IC.go}</span>${line([car.place, car.spot].filter(Boolean).join(' '), [car.who, carWhen(car.at)].filter(Boolean).join(' · '))}</button></div>`);
+if (car && car.place) tiles.push(tile('data-car', IC.car, '주차', [car.place, car.spot].filter(Boolean).join(' '), [car.who, carWhen(car.at)].filter(Boolean).join(' · ')));
 
   const byTime = (a, b) => String(a.time || '').localeCompare(String(b.time || ''));
   const ev = db.cal.filter(x => x.date === t).sort(byTime);
@@ -932,17 +939,13 @@ function rHome() {
   }
   if (money) out.push(money);
 
-  const u = urgent().sort((a, b) => a.exp < b.exp ? -1 : 1);
-  if (u.length) out.push(block('stock', `빨리 먹을 것 ${u.length}개`,
-    u.slice(0, 4).map(x => line(x.name, expText(x.exp)[0], true)).join('') + (u.length > 4 ? `<span class="more soft">그 밖에 ${u.length - 4}개</span>` : '')));
-
   const left = db.shop.filter(x => !x.done);
-  if (left.length) out.push(block('shop', `살 것 ${left.length}개`,
-    `<span class="more">${left.slice(0, 6).map(x => esc(x.name)).join(', ')}${left.length > 6 ? ' 등' : ''}</span>`));
-
+  if (left.length) tiles.push(tile('data-tab="shop"', IC.shop, '살 것', left.length + '개', left.slice(0, 3).map(x => x.name).join(', ')));
+  const u = urgent().sort((a, b) => a.exp < b.exp ? -1 : 1);
+  if (u.length) tiles.push(tile('data-tab="stock"', IC.stock, '빨리 먹을 것', u.length + '개', u.slice(0, 3).map(x => x.name).join(', '), true));
   const low = db.supply.filter(x => x.st === 'low' || x.st === 'none');
-  if (low.length) out.push(block('supply', `떨어져 가는 것 ${low.length}개`, low.slice(0, 4).map(x => line(x.name, ST[x.st], true)).join('')));
-
+  if (low.length) tiles.push(tile('data-tab="supply"', IC.supply, '떨어져 가는 것', low.length + '개', low.slice(0, 3).map(x => x.name).join(', ')));
+  if (tiles.length) out.unshift(`<div class="tiles">${tiles.join('')}</div>`);
   return out.join('') || '<div class="card"><p class="none">오늘은 챙길 게 없어요</p></div>';
 }
 
