@@ -386,6 +386,11 @@ function rulePaid(r, ym) { const k = ymKey(ym); return db.money.find(x => x.rule
 function ruleSkip(r, ym) { return Array.isArray(r.skip) && r.skip.includes(ymKey(ym)); }
 function ruleDone(r, ym) { return !!rulePaid(r, ym) || ruleSkip(r, ym); }
 // 정해진 금액이 없는 통장(월급)의 한 달: 들어온 돈, 나간 돈, 남은 돈, 아직 나갈 정해진 것
+// 한도가 있는 것(복지카드)은 해마다 1월 1일에 새로 시작한다. 그 해에 쓴 것만 센다
+function limUsed(p, year) {
+  const all = db.money.filter(x => x.pot === p.id && String(x.date || '').slice(0, 4) === String(year));
+  return sum(all.filter(x => x.type !== 'in')) - sum(all.filter(x => x.type === 'in'));
+}
 function potMonth(p, ym) {
   const now = new Date(), nowYm = [now.getFullYear(), now.getMonth()];
   const ahead = ymKey(ym) >= ymKey(nowYm), isNow = ymKey(ym) === ymKey(nowYm);
@@ -629,10 +634,9 @@ function rMoney() {
   for (const p of db.pot) {
     const lim = Number(p.limit) || 0;
     if (lim) {
-      const all = db.money.filter(x => x.pot === p.id);
-      const used = sum(all.filter(x => x.type !== 'in')) - sum(all.filter(x => x.type === 'in'));
+      const yr = st.mm[0], thisYr = yr === now.getFullYear(), used = limUsed(p, yr);
       const left = lim - used;
-      lims.push(`<button type="button" class="tile" data-pot="${esc(p.id)}"><span class="h"><span>${esc(p.name)}</span></span><strong class="${left < 0 ? 'red' : ''}" data-cnt="${Math.abs(left)}" data-key="${esc(p.id)}" data-tail="${left < 0 ? ' 넘음' : ' 남음'}">${left < 0 ? won(-left) + ' 넘음' : won(left) + ' 남음'}</strong><span class="bar ink ${pct(used, lim) >= 80 ? 'hot' : ''}"><i data-w="${pct(used, lim)}"></i></span><small class="soft">${won(lim)} 중 ${won(used)} 씀</small>${used > 0 && left > 0 && now.getMonth() < 11 ? `<small class="soft">연말까지 나눠 쓰면 한 달 ${won(Math.floor(left / (12 - now.getMonth()) / 1000) * 1000)}꼴</small>` : ''}</button>`);
+      lims.push(`<button type="button" class="tile" data-pot="${esc(p.id)}"><span class="h"><span>${esc(p.name)}</span></span><strong class="${left < 0 ? 'red' : ''}" data-cnt="${Math.abs(left)}" data-key="${esc(p.id)}" data-tail="${left < 0 ? ' 넘음' : ' 남음'}">${left < 0 ? won(-left) + ' 넘음' : won(left) + ' 남음'}</strong><span class="bar ink ${pct(used, lim) >= 80 ? 'hot' : ''}"><i data-w="${pct(used, lim)}"></i></span><small class="soft">${thisYr ? '올해' : yr + '년'} ${won(lim)} 중 ${won(used)} 씀</small>${thisYr && now.getMonth() === 11 ? '<small class="soft">1월 1일에 새로 시작해요</small>' : ''}${thisYr && used > 0 && left > 0 && now.getMonth() < 11 ? `<small class="soft">연말까지 나눠 쓰면 한 달 ${won(Math.floor(left / (12 - now.getMonth()) / 1000) * 1000)}꼴</small>` : ''}</button>`);
       continue;
     }
     // 통장에 남은 돈을 크게, 그 아래 들어온 돈·쓴 돈·나갈 것을 세 칸으로, 마지막 줄에 그것까지 내고 남는 돈
@@ -780,7 +784,7 @@ function potSheet(p, ev) {
   p = p || { id: crypto.randomUUID(), name: '', limit: '' };
   sheet(`<h2>${isNew ? '카드·통장 추가' : esc(p.name)}</h2>
     ${field('이름', 'name', p.name, 'required placeholder="복지카드, 월급 통장"')}
-    ${field('정해진 금액, 없으면 비워 두기', 'limit', p.limit, 'inputmode="numeric" placeholder="6500000"')}
+    ${field('한 해에 정해진 금액, 없으면 비워 두기', 'limit', p.limit, 'inputmode="numeric" placeholder="6500000"')}
     <div class="acts"><button class="main mag">저장</button>${isNew ? '<button type="button" data-act="close">닫기</button>' : '<button type="button" class="del" data-act="del">지우기</button>'}</div>`, ev, {
     msg: isNew ? '추가했어요' : '저장했어요',
     save: v => put('pot', { ...p, name: v.name.trim(), limit: num(v.limit) || '' }),
@@ -1048,9 +1052,8 @@ if (car && car.place) tiles.push(tile('data-car', IC.car, '주차', [car.place, 
     const pots = db.pot.map(p => {
       const lim = Number(p.limit);
       if (!lim) { const m = potMonth(p, nowYm); return m.have ? line(p.name, m.left < 0 ? won(-m.left) + ' 모자람' : won(m.left) + ' 남음', m.left < 0) : ''; }
-      const all = db.money.filter(x => x.pot === p.id);
-      const used = sum(all.filter(x => x.type !== 'in')) - sum(all.filter(x => x.type === 'in'));
-      return line(p.name, won(lim - used) + ' 남음');
+      const left = lim - limUsed(p, now.getFullYear());
+      return line(p.name, left < 0 ? won(-left) + ' 넘음' : won(left) + ' 남음', left < 0);
     }).join('');
     const todoMoney = due.length ? `<span class="more soft">${due.slice(0, 3).map(r => esc(r.name)).join(', ')}${due.length > 3 ? ' 등' : ''}</span>` : '';
     const endLine = ruleEnds().slice(0, 2).map(({ r, d }) => `<span class="more ${d <= 7 ? 'red' : ''}">${esc(r.name)} ${endText(d)}</span>`).join('');
