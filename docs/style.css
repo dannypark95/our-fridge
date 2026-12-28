@@ -458,3 +458,10 @@ html.lock, html.lock body { overflow: hidden; overscroll-behavior: none; }
 .opt summary { display: flex; align-items: baseline; gap: 8px; min-height: 44px; padding: 11px 0; font-size: 14px; font-weight: 600; list-style: none; cursor: pointer; }
 .opt summary::-webkit-details-marker { display: none; }
 .opt summary small { font-size: 14px; font-weight: 400; }
+.potrow .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 8px; }
+.potrow .stats span { min-width: 0; }
+.potrow .stats b { display: block; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tile .bar { margin: 8px 0 6px; }
+.fold .okc.draw path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: okdraw .5s .15s ease-out forwards; }
+@keyframes okdraw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .fold .okc.draw path { animation: none; stroke-dashoffset: 0; } }

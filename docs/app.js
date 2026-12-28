@@ -565,15 +565,19 @@ function rMoney() {
   const pct = (a, b) => b > 0 ? Math.max(0, Math.min(100, Math.round(a / b * 100))) : 0;
 
   const now = new Date(), nowYm = [now.getFullYear(), now.getMonth()], isNow = ymKey(st.mm) === ymKey(nowYm);
-  let h = (db.pot.length ? '<div class="card">' : '') + db.pot.map(p => {
+  // 월급처럼 한 달을 보는 통장은 넓은 면 하나씩, 복지카드처럼 한도가 있는 것은 작은 타일로 나란히 둔다
+  const n0 = v => won(v).replace('원', '');
+  const heroes = [], lims = [];
+  for (const p of db.pot) {
     const lim = Number(p.limit) || 0;
     if (lim) {
       const all = db.money.filter(x => x.pot === p.id);
       const used = sum(all.filter(x => x.type !== 'in')) - sum(all.filter(x => x.type === 'in'));
       const left = lim - used;
-      return `<button type="button" class="potrow" data-pot="${esc(p.id)}"><span class="row"><b>${esc(p.name)}</b></span><strong class="${left < 0 ? 'red' : ''}">${left < 0 ? won(-left) + ' 넘음' : won(left) + ' 남음'}</strong><span class="bar ink ${pct(used, lim) >= 80 ? 'hot' : ''}"><i data-w="${pct(used, lim)}"></i></span><small class="soft">${won(lim)} 중 ${won(used)} 씀</small></button>`;
+      lims.push(`<button type="button" class="tile" data-pot="${esc(p.id)}"><span class="h"><span>${esc(p.name)}</span></span><strong class="${left < 0 ? 'red' : ''}" data-cnt="${Math.abs(left)}" data-key="${esc(p.id)}" data-tail="${left < 0 ? ' 넘음' : ' 남음'}">${left < 0 ? won(-left) + ' 넘음' : won(left) + ' 남음'}</strong><span class="bar ink ${pct(used, lim) >= 80 ? 'hot' : ''}"><i data-w="${pct(used, lim)}"></i></span><small class="soft">${won(lim)} 중 ${won(used)} 씀</small></button>`);
+      continue;
     }
-    // 정해진 금액이 없는 통장(월급): 통장에 남은 돈을 크게, 그 아래 아직 나갈 정해진 것과 그것까지 내고 남는 돈
+    // 통장에 남은 돈을 크게, 그 아래 들어온 돈·쓴 돈·나갈 것을 세 칸으로, 마지막 줄에 그것까지 내고 남는 돈
     // 카드가 1일~말일 기준이라 달력 한 달로 본다. 아직 안 들어온 월급도 이번 달 몫으로 미리 넣어 셈한다
     const m = potMonth(p, st.mm), { ru, pin, pout, due, have, left, up, unk, free } = m;
     let hint = '';
@@ -582,15 +586,15 @@ function rMoney() {
       hint = g > 0 ? `${esc(ru.name)}까지 ${g}일` : g === 0 ? `오늘 ${esc(ru.name)} 들어오는 날` : pin ? '' : `${esc(ru.name)} 아직 안 적었어요`;
     }
     const big = have ? (left < 0 ? won(-left) + ' 모자람' : won(left) + ' 남음') : won(pout) + ' 씀';
-    const io = [pin ? `<span class="plus">+${won(pin)} 들어옴</span>` : '', due ? `<span class="plus">+${won(due)} 들어올 돈</span>` : ''].filter(Boolean).join('') || '';
     const daily = v => m.isNow && v > 0 ? ` · 하루 ${won(Math.floor(v / m.days / 1000) * 1000)}꼴` : '';
-    let after = '';
-    if (have && (up || unk)) {
-      const what = [up ? `아직 나갈 것 ${won(up)}` : '', unk ? `금액 모르는 것 ${unk}개` : ''].filter(Boolean).join(' · ');
-      after = `<small class="soft">${what}</small>` + (up ? (free < 0 ? `<small class="red">다 내면 ${won(-free)} 모자라요</small>` : `<small>다 내고 남는 돈 <b>${won(free)}</b>${daily(free)}</small>`) : '');
-    } else if (have && left > 0 && m.isNow) after = `<small class="soft">말일까지${daily(left).replace(' ·', '')}</small>`;
-    return `<button type="button" class="potrow" data-pot="${esc(p.id)}"><span class="row"><b>${esc(p.name)}</b><small class="soft">${hint}</small></span><strong class="${have && left < 0 ? 'red' : ''}">${big}</strong>${have ? `<span class="bar ink ${free < 0 ? 'hot' : ''}"><i data-w="${pct(pout, have)}"></i></span><span class="io">${io}<span>${won(pout)} 씀</span></span>` : ''}${after}</button>`;
-  }).join('') + (db.pot.length ? '</div>' : '');
+    const stats = have ? `<span class="stats"><span><small class="soft">${due ? (pin ? '들어온·들어올 돈' : '들어올 돈') : '들어온 돈'}</small><b class="plus">+${n0(have)}</b></span><span><small class="soft">쓴 돈</small><b>${n0(pout)}</b></span><span><small class="soft">나갈 것</small><b>${up ? n0(up) : unk ? '모름' : '없음'}</b></span></span>` : '';
+    const more = unk ? `<span class="soft"> · 금액 모르는 것 ${unk}개는 빼고</span>` : '';
+    const end = !have ? '' : up || unk
+      ? (free < 0 ? `<small><span class="red">다 내면 ${won(-free)} 모자라요</span>${more}</small>` : `<small>다 내고 남는 돈 <b>${won(free)}</b>${daily(free)}${more}</small>`)
+      : left > 0 && m.isNow ? `<small class="soft">말일까지${daily(left).replace(' ·', '')}</small>` : '';
+    heroes.push(`<div class="card"><button type="button" class="potrow" data-pot="${esc(p.id)}"><span class="row"><b>${esc(p.name)}</b><small class="soft">${hint}</small></span><strong class="${have && left < 0 ? 'red' : ''}" data-cnt="${have ? Math.abs(left) : pout}" data-key="${esc(p.id)}" data-tail="${have ? (left < 0 ? ' 모자람' : ' 남음') : ' 씀'}">${big}</strong>${have ? `<span class="bar ink ${free < 0 ? 'hot' : ''}"><i data-w="${pct(pout, have)}"></i></span>` : ''}${stats}${end}</button></div>`);
+  }
+  let h = heroes.join('') + (lims.length ? `<div class="tiles">${lims.join('')}</div>` : '');
 
   if (db.rule.length) {
     // 날짜가 된 것만 "적을 것"으로 먼저 보이고, 전체(묶음별)는 접어 둔다. 열네 줄이 늘 펼쳐져 있으면 분석과 내역이 멀어진다
@@ -610,8 +614,10 @@ function rMoney() {
     if (todo.length) h += `<h2 class="rh">적을 것<small class="soft">${todo.length}개</small></h2><ul class="rules">${todo.map(x => one(x, true)).join('')}</ul>`;
     const done = rows.filter(x => x.paid || x.skip).length;
     const allDone = done === rows.length;
+    // 방금 마지막 줄을 적어 다 끝난 그 한 번만 체크가 그려진다
+    const drawNow = st.ruleDone === false && allDone; st.ruleDone = allDone;
     const note = allDone ? '이번 달 다 적었어요' : [`${rows.length}개 중 ${done}개 끝`, next ? `다음은 ${parse(next.d).getDate()}일 ${esc(next.r.name)}` : ''].filter(Boolean).join(' · ');
-    h += `<button type="button" class="fold ${st.allRules ? 'on' : ''}" id="ruleAll" aria-expanded="${!!st.allRules}">${allDone ? `<span class="okc">${IC_OK}</span>` : ''}<span class="ft"><b>매달 정해진 것</b><small class="soft">${note}</small></span>${IC.go}</button>`;
+    h += `<button type="button" class="fold ${st.allRules ? 'on' : ''}" id="ruleAll" aria-expanded="${!!st.allRules}">${allDone ? `<span class="okc ${drawNow ? 'draw' : ''}">${IC_OK}</span>` : ''}<span class="ft"><b>매달 정해진 것</b><small class="soft">${note}</small></span>${IC.go}</button>`;
     if (st.allRules) h += '<ul class="rules">' + RULE_GRPS.map(g => {
       const a = rows.filter(x => ruleGrp(x.r) === g).sort(byDate);
       return a.length ? `<li class="head">${g}</li>` + a.map(x => one(x)).join('') : '';
@@ -710,6 +716,7 @@ const SK = '<li class="sk"></li>'.repeat(4);
 // 움직임 줄이기를 켠 휴대폰에서는 하지 않는다
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let lastTab = '';
+const cnts = {};
 function rowsNow() {
   const m = new Map();
   $$(`[data-view="${st.tab}"] li[data-id]`).forEach(li => m.set((li.parentNode.id || 'home') + '|' + li.dataset.id, li));
@@ -746,6 +753,20 @@ function draw() {
   rCal();
   $('#today').innerHTML = rHome();
   $('#week').innerHTML = rWeek();
+  // 금액이 바뀌면 전 숫자에서 새 숫자로 굴러간다(무엇이 달라졌는지 보이게). 움직임 줄이기에서는 바로 바뀐다
+  $$('[data-cnt]').forEach(e => {
+    const k = e.dataset.key, to = Number(e.dataset.cnt), from = cnts[k];
+    cnts[k] = to;
+    if (from === undefined || from === to || calm.matches || st.tab !== 'money') return;
+    const t0 = performance.now(), tail = e.dataset.tail || '';
+    const step = now => {
+      if (!e.isConnected) return;
+      const p = Math.min(1, (now - t0) / 600), v = from + (to - from) * (1 - Math.pow(1 - p, 3));
+      e.textContent = won(v) + tail;
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
   $$('[data-w]').forEach(e => { requestAnimationFrame(() => { e.style.transform = `translateX(${Number(e.dataset.w) - 100}%)`; }); });
   const th = document.documentElement.dataset.theme || 'tomato';
   $$('[data-pick]').forEach(b => b.classList.toggle('on', b.dataset.pick === th));
@@ -1201,7 +1222,10 @@ const DO = {
   edit(kind, it, e) { ({ stock: stockSheet, shop: shopSheet, supply: supplySheet, cal: calSheet, money: moneySheet, todo: todoSheet })[kind](it, e); },
   view(kind, it, e) { recipeSheet(it, e); },
   // 체크는 다시 누르면 풀리므로 알림을 띄우지 않는다
-  check(kind, it) { haptic(); pulse = it.id; put(kind, { ...it, done: !it.done }); },
+  check(kind, it) {
+    haptic(); pulse = it.id; put(kind, { ...it, done: !it.done });
+    if (kind === 'shop' && !it.done && db.shop.length > 1 && db.shop.every(x => x.done)) toast('다 샀어요. "산 것 정리하기"를 누르면 식품으로 옮겨요');
+  },
   fav(kind, it) { haptic(); if (!it.fav) pulse = it.id; put('recipes', { ...it, fav: !it.fav }); },
   cycle(kind, it) {
     const next = { ok: 'low', low: 'none', none: 'ok' }[it.st] || 'low';
