@@ -473,3 +473,18 @@ html.lock, html.lock body { overflow: hidden; overscroll-behavior: none; }
 .potrow:active, .blk:active { transform: scale(.985); }
 .main, .link, .acts button, .pick span { white-space: nowrap; }
 body { overflow-x: clip; }
+/* 달마다 나간 돈: 한 가지 색 막대. 보고 있는 달만 진하다 */
+.trend { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 4px 0 6px; }
+.tb { display: flex; flex-direction: column; align-items: stretch; min-width: 0; text-align: center; }
+.tb .tv { height: 20px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tb .tc { position: relative; display: block; height: 84px; margin: 0 4px; border-radius: 4px 4px 0 0; overflow: hidden; }
+.tb .tc i { position: absolute; inset: 0; border-radius: 4px 4px 0 0; background: var(--ink); opacity: .5; transform: translateY(100%); transition: transform .5s cubic-bezier(.3, 1, .4, 1); }
+.tb.on .tc i { opacity: 1; }
+.tb .tl { padding-top: 6px; font-size: 13px; opacity: var(--soft); }
+.tb.on .tl { opacity: 1; font-weight: 600; }
+.say { margin: 6px 0 0; font-size: 16px; }
+.say b { font-weight: 600; }
+.cat .cn small { font-size: 14px; margin-left: 6px; }
+.hist { margin-top: 16px; font-size: 16px; }
+.hist b { display: block; font-size: 14px; margin-bottom: 4px; }
+.hist .row { padding: 3px 0; font-variant-numeric: tabular-nums; }

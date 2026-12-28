@@ -446,6 +446,8 @@ function ruleRow(r, ym, tag) {
 function ruleSheet(r, ev) {
   const isNew = !r;
   r = r || { id: crypto.randomUUID(), name: '', amt: '', day: new Date().getDate(), type: 'out', pot: st.pot };
+  // 이 줄로 적은 지난 기록 여섯 개(카드값이 달마다 어떻게 달랐는지)
+  const hist = db.money.filter(x => x.rule === r.id && okDate(x.date)).sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 6);
   sheet(`<h2>${isNew ? '매달 정해진 것' : esc(r.name)}</h2>
     ${field('이름', 'name', r.name, 'required placeholder="월급, 월세, 카드 이름"')}
     <div class="two">${field('금액', 'amt', r.amt || '', 'inputmode="numeric" placeholder="달마다 다르면 비워 두기"')}${field('매달 며칠', 'day', r.day, 'inputmode="numeric" required')}</div>
@@ -454,6 +456,7 @@ function ruleSheet(r, ev) {
     ${pick('grp', [['', '묶음 알아서'], ...RULE_GRPS.filter(g => g !== '들어오는 돈').map(g => [g, g])], RULE_GRPS.includes(r.grp) ? r.grp : '')}
     ${whoPick(r.who)}
     ${field('메모', 'memo', r.memo || '', 'maxlength="30" placeholder="자동이체, 달러 카드"')}
+    ${hist.length ? `<div class="hist"><b>지난 기록</b>${hist.map(x => `<span class="row"><span>${parse(x.date).getFullYear() === new Date().getFullYear() ? '' : parse(x.date).getFullYear() + '년 '}${parse(x.date).getMonth() + 1}월</span><span>${won(x.amt)}</span></span>`).join('')}${hist.length > 1 ? `<span class="row soft"><span>평균</span><span>${won(sum(hist) / hist.length)}</span></span>` : ''}</div>` : ''}
     <div class="acts"><button class="main mag">저장</button>${isNew ? '<button type="button" data-act="close">닫기</button>' : '<button type="button" class="del" data-act="del">지우기</button>'}</div>`, ev, {
     msg: isNew ? '추가했어요' : '저장했어요',
     save: v => put('rule', { ...r, ...v, name: v.name.trim(), memo: (v.memo || '').trim(), amt: num(v.amt) || '', day: Math.min(31, Math.max(1, num(v.day) || 1)) }),
@@ -574,7 +577,7 @@ function rMoney() {
       const all = db.money.filter(x => x.pot === p.id);
       const used = sum(all.filter(x => x.type !== 'in')) - sum(all.filter(x => x.type === 'in'));
       const left = lim - used;
-      lims.push(`<button type="button" class="tile" data-pot="${esc(p.id)}"><span class="h"><span>${esc(p.name)}</span></span><strong class="${left < 0 ? 'red' : ''}" data-cnt="${Math.abs(left)}" data-key="${esc(p.id)}" data-tail="${left < 0 ? ' 넘음' : ' 남음'}">${left < 0 ? won(-left) + ' 넘음' : won(left) + ' 남음'}</strong><span class="bar ink ${pct(used, lim) >= 80 ? 'hot' : ''}"><i data-w="${pct(used, lim)}"></i></span><small class="soft">${won(lim)} 중 ${won(used)} 씀</small></button>`);
+      lims.push(`<button type="button" class="tile" data-pot="${esc(p.id)}"><span class="h"><span>${esc(p.name)}</span></span><strong class="${left < 0 ? 'red' : ''}" data-cnt="${Math.abs(left)}" data-key="${esc(p.id)}" data-tail="${left < 0 ? ' 넘음' : ' 남음'}">${left < 0 ? won(-left) + ' 넘음' : won(left) + ' 남음'}</strong><span class="bar ink ${pct(used, lim) >= 80 ? 'hot' : ''}"><i data-w="${pct(used, lim)}"></i></span><small class="soft">${won(lim)} 중 ${won(used)} 씀</small>${used > 0 && left > 0 && now.getMonth() < 11 ? `<small class="soft">연말까지 나눠 쓰면 한 달 ${won(Math.floor(left / (12 - now.getMonth()) / 1000) * 1000)}꼴</small>` : ''}</button>`);
       continue;
     }
     // 통장에 남은 돈을 크게, 그 아래 들어온 돈·쓴 돈·나갈 것을 세 칸으로, 마지막 줄에 그것까지 내고 남는 돈
@@ -626,18 +629,41 @@ function rMoney() {
     }).join('') + '</ul>';
   }
 
+  // 달마다 나간 돈: 여섯 달을 막대로. 보고 있는 달만 진하게, 막대를 누르면 그 달로 간다
+  const outAll = db.money.filter(x => x.type !== 'in' && okDate(x.date));
+  if (outAll.length) {
+    const end = ymKey(st.mm) > ymKey(nowYm) ? st.mm : nowYm, e0 = new Date(end[0], end[1], 1);
+    const far = (e0.getFullYear() - st.mm[0]) * 12 + e0.getMonth() - st.mm[1] > 5;
+    const last = far ? st.mm : end;
+    const ms = Array.from({ length: 6 }, (_, i) => { const d = new Date(last[0], last[1] - 5 + i, 1), ym = [d.getFullYear(), d.getMonth()]; return { ym, v: sum(outAll.filter(x => inMonth(x, ym))) }; });
+    const top = Math.max(...ms.map(m => m.v), 1), man = v => v >= 10000 ? Math.round(v / 10000).toLocaleString() + '만' : won(v);
+    const used = ms.filter(m => m.v > 0), avg = used.length ? sum(used.map(m => ({ amt: m.v }))) / used.length : 0;
+    h += '<div class="card"><h2>달마다 나간 돈</h2><div class="trend">' + ms.map(m => {
+      const on = ymKey(m.ym) === ymKey(st.mm);
+      return `<button type="button" class="tb ${on ? 'on' : ''}" data-mm="${m.ym[0]}-${m.ym[1]}" aria-label="${m.ym[1] + 1}월 나간 돈 ${won(m.v)}"><span class="tv">${m.v && (on || m.v === top) ? man(m.v) : ''}</span><span class="tc"><i data-h="${m.v ? Math.max(4, Math.round(m.v / top * 100)) : 0}"></i></span><span class="tl">${m.ym[1] + 1}월</span></button>`;
+    }).join('') + '</div>';
+    // 돌아보는 말: 숫자 그림만으로는 안 보이는 것을 두세 줄로
+    const say = [];
+    if (prev && total) { const d = total - prev; say.push(`지난달보다 <b>${won(Math.abs(d))}</b> ${d > 0 ? '더' : '덜'} 나갔어요`); }
+    if (used.length > 1) say.push(`적은 ${used.length}달 평균은 한 달 <b>${won(avg)}</b>`);
+    const fixed = db.rule.filter(r => r.type !== 'in').map(r => {
+      if (Number(r.amt)) return Number(r.amt);
+      const p = db.money.filter(x => x.rule === r.id).sort((a, b) => a.date < b.date ? 1 : -1)[0];
+      return p ? Number(p.amt) || 0 : 0;
+    });
+    const fx = fixed.reduce((a, b) => a + b, 0), sal = db.rule.find(r => r.type === 'in' && Number(r.amt));
+    if (fx) say.push(`매달 정해진 것만 약 <b>${won(fx)}</b>${sal ? ` · ${esc(sal.name)}의 ${Math.round(fx / Number(sal.amt) * 100)}%` : ''}${fixed.some(v => !v) ? ' (금액 모르는 것은 빼고)' : ''}`);
+    h += say.map(s => `<p class="say">${s}</p>`).join('') + '</div>';
+  }
+
   if (out.length) {
     h += '<div class="card">';
-    if (prev) {
-      const d = total - prev;
-      h += `<p>지난달보다 <b>${won(Math.abs(d))}</b> ${d > 0 ? '더' : '덜'} 썼어요</p>`;
-    }
     const by = {};
     const grpOf = x => { const r = x.rule && db.rule.find(y => y.id === x.rule); return r ? ruleGrp(r) : x.cat || '기타'; };
     for (const x of out) { const k = grpOf(x); by[k] = (by[k] || 0) + (Number(x.amt) || 0); }
     const cats = Object.entries(by).sort((a, b) => b[1] - a[1]);
     h += '<h2>어디로 나갔나</h2>' + cats.map(([c, v]) =>
-      `<div class="cat"><span class="row"><span class="cn">${catPic(c)}${esc(c)}</span><span>${won(v)}</span></span><span class="bar ink"><i data-w="${pct(v, cats[0][1])}"></i></span></div>`).join('');
+      `<div class="cat"><span class="row"><span class="cn">${catPic(c)}${esc(c)}<small class="soft">${Math.round(v / total * 100)}%</small></span><span>${won(v)}</span></span><span class="bar ink"><i data-w="${pct(v, cats[0][1])}"></i></span></div>`).join('');
     const who = {};
     for (const x of out) if (x.who) who[x.who] = (who[x.who] || 0) + (Number(x.amt) || 0);
     const ws = Object.entries(who);
@@ -769,6 +795,7 @@ function draw() {
     };
     requestAnimationFrame(step);
   });
+  $$('[data-h]').forEach(e => { requestAnimationFrame(() => { e.style.transform = `translateY(${100 - Number(e.dataset.h)}%)`; }); });
   $$('[data-w]').forEach(e => { requestAnimationFrame(() => { e.style.transform = `translateX(${Number(e.dataset.w) - 100}%)`; }); });
   const th = document.documentElement.dataset.theme || 'tomato';
   $$('[data-pick]').forEach(b => b.classList.toggle('on', b.dataset.pick === th));
@@ -1688,6 +1715,7 @@ function wire() {
       st.ym = [d.getFullYear(), d.getMonth()]; st.mm = st.ym.slice(); st.day = today();
       return render();
     }
+    if ((b = q('[data-mm]'))) { st.mm = b.dataset.mm.split('-').map(Number); haptic(); return render(); }
     if ((b = q('[data-pot]'))) { const p = db.pot.find(x => x.id === b.dataset.pot); return p && potSheet(p, e); }
     if ((b = q('[data-pay]'))) {
       const r = db.rule.find(x => x.id === b.dataset.pay), ym = b.dataset.ym.split('-').map(Number);
