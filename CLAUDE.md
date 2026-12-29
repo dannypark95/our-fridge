@@ -87,6 +87,13 @@ docs(kind, id, data jsonb, updated) 테이블 하나.
 - 비밀 값 VAPID_PRIVATE, CRON_SECRET은 Supabase secrets에만 둔다. 채팅, 파일, 저장소에 적지 않는다. docs/config.js의 vapid는 공개 키라 공개되어도 된다
 - 함수는 `npx supabase functions deploy notify --no-verify-jwt --use-api --remote=bkxhchsdanjsgjheepak`로 올린다. JWT 검사를 끈 대신 함수 안에서 예약 비밀 값 또는 로그인한 가족인지 직접 확인한다
 
+## 위젯
+
+- 홈 화면 웹 앱에는 애플 위젯을 붙일 수 없어서, 무료 앱 Scriptable로 위젯을 띄운다(2026-12-29, 사용자가 Scriptable을 깔았다). 스크립트는 docs/widget.js이고 사용자가 내용을 Scriptable에 붙여 넣는다
+- 보여 주는 것: 월급 남은 돈, 가계부 적을 것 개수, 살 것, 오늘 일정, 빨리 먹을 것, 주차한 곳. 셈은 app.js의 것을 줄여 옮긴 것이라 app.js의 셈(ruleDate, rulePaid, potMonth, urgent)을 바꾸면 widget.js의 summary도 같이 고친다. 공휴일 표는 옮기지 않았다(주말만 당긴다)
+- 비밀번호는 처음 실행할 때 물어 그 아이폰의 키체인에만 둔다. widget.js에는 공개되어도 되는 주소, publishable 키, 공용 계정 이메일만 있다
+- 다시 불러오는 때는 아이폰이 정한다(보통 15분~1시간). 위젯을 누르면 홈 화면 앱이 아니라 Safari로 열린다
+
 ## 제품 결정
 
 - 가계부는 2026-12-27에 사용자가 넣기로 했다(처음에는 돈을 다루지 않기로 했었다). 손으로 한 줄 입력("점심 12000")이 기본이다
