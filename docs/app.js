@@ -503,11 +503,11 @@ function endText(d) { return d > 0 ? `${d}일 뒤 끝나요` : d === 0 ? '오늘
 const RULE_NAMES = ['휴대폰 요금', '인터넷·TV', '관리비', '전기·가스', '보험', '넷플릭스', '유튜브 프리미엄', '디즈니플러스', '네이버플러스 멤버십', '쿠팡 와우', '정수기 렌탈'];
 function ruleSheet(r, ev) {
   const isNew = !r;
-  r = r || { id: crypto.randomUUID(), name: '', amt: '', day: new Date().getDate(), type: 'out', pot: st.pot };
+  r = r || { id: crypto.randomUUID(), name: '', amt: '', day: new Date().getDate(), type: 'out', pot: st.pot, who: me() };
   // 이 줄로 적은 지난 기록 여섯 개(카드값이 달마다 어떻게 달랐는지)
   const hist = db.money.filter(x => x.rule === r.id && okDate(x.date)).sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 6);
-  sheet(`<h2>${isNew ? '매달 정해진 것' : esc(r.name)}</h2>
-    ${field('이름', 'name', r.name, 'required placeholder="월급, 휴대폰 요금, 카드 이름" list="ruleNames"')}<datalist id="ruleNames">${RULE_NAMES.map(n => `<option value="${n}">`).join('')}</datalist>
+  sheet(`<h2>${isNew ? '매달 정해진 것 추가' : esc(r.name)}</h2>
+    ${field('이름', 'name', r.name, 'required placeholder="내 신용카드, 휴대폰 요금, 구독" list="ruleNames"')}<datalist id="ruleNames">${RULE_NAMES.map(n => `<option value="${n}">`).join('')}</datalist>
     <div class="two">${field('금액', 'amt', r.amt || '', 'inputmode="numeric" placeholder="달마다 다르면 비워 두기"')}${field('매달 며칠', 'day', r.day, 'inputmode="numeric" required')}</div>
     ${pick('type', [['out', '나가는 돈'], ['in', '들어오는 돈']], r.type === 'in' ? 'in' : 'out')}
     ${db.pot.length ? pick('pot', db.pot.map(p => [p.id, p.name]), r.pot) : ''}
@@ -688,7 +688,7 @@ function rMoney() {
     if (st.allRules) h += '<ul class="rules">' + RULE_GRPS.map(g => {
       const a = rows.filter(x => ruleGrp(x.r) === g).sort(byDate);
       return a.length ? `<li class="head">${g}</li>` + a.map(x => one(x)).join('') : '';
-    }).join('') + '</ul>';
+    }).join('') + '</ul><button type="button" class="link also newRule">매달 정해진 것 추가</button>';
   }
 
   // 예산: 정해 둔 묶음마다 이번 달에 얼마 남았는지. 안 정했으면 짜러 가는 한 줄만 둔다
@@ -765,8 +765,10 @@ function moneySheet(it, ev) {
     <details class="opt" ${isNew ? '' : 'open'}><summary>분류<small class="soft">${isNew ? '안 고르면 내용을 보고 알아서' : ''}</small></summary>
     ${pick('cat', [...(isNew ? [['', '알아서']] : []), ...CATS.map(c => [c, c])], isNew ? '' : it.cat || '기타')}</details>
     ${field('날짜', 'date', okDate(it.date), 'type="date" required')}
-    ${isNew ? '<div class="acts"><button class="main mag">적기</button><button type="button" data-act="close">닫기</button></div>' : ACTS()}`, ev, {
+    ${isNew ? '<div class="acts"><button class="main mag">적기</button><button type="button" data-act="close">닫기</button></div><button type="button" class="link also" data-act="rule">매달 나가는 카드·구독·요금 추가</button>' : ACTS()}`, ev, {
     msg: '',
+    // 한 번 쓴 돈이 아니라 매달 나가는 것이면 정해진 것 창으로 넘어간다
+    rule: () => { ruleSheet(null, null); return false; },
     save: v => {
       const amt = (parseMoney(String(v.amt || '')) || {}).amt || 0;
       if (!amt) { toast('금액을 적어 주세요'); return false; }
@@ -1815,7 +1817,7 @@ function wire() {
       return f.requestSubmit();
     }
     if (q('#fab')) return fabGo(e);
-    if (q('#newRule')) return ruleSheet(null, e);
+    if (q('#newRule, .newRule')) return ruleSheet(null, e);
     if (q('#csvBtn')) return $('#csvFile').click();
     if (q('#newPot')) return potSheet(null, e);
     if (q('#me')) return meSheet(e);
