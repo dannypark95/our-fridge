@@ -477,8 +477,11 @@ function payRule(r, ym, ev) {
         const c = v.cur === 'usd' ? 'usd' : 'krw';
         if ((r.cur || '') !== c && (c === 'usd' || r.cur)) put('rule', { ...r, cur: c });
         put('money', { id: crypto.randomUUID(), type, amt, ...(f.usd ? { usd: f.usd, rate: f.rate } : {}), memo: r.name, cat: type === 'in' ? '' : guessCat(r.name), date, pot: r.pot || '', who: me(), rule: r.id, for: ymKey(ym), at: Date.now() });
+        // 적금처럼 모으는 줄은 적은 만큼 모아 둔 돈에 더한다(되돌리기로 같이 돌아간다)
+        const sp = budPot(), sa = type !== 'in' && r.save ? saves().find(x => x.id === r.save) : null, add = sa ? (sa.cur === 'usd' ? Number(f.usd) || 0 : amt) : 0;
+        if (add) put('pot', { ...sp, saves: saves().map(x => x.id === sa.id ? { ...x, prev: Number(x.amt) || 0, amt: (Number(x.amt) || 0) + add, at: Date.now() } : x) });
         const t = today(), rest = db.rule.filter(x => !ruleDone(x, ym) && ruleDate(x, ym) <= t).length, all = db.rule.every(x => ruleDone(x, ym));
-        return `${r.name} ${type === 'in' ? '+' : ''}${won(amt)} 적었어요` + (all ? ' · 이번 달 다 적었어요' : rest ? ` · ${rest}개 남음` : ' · 지금 적을 것 끝');
+        return `${r.name} ${type === 'in' ? '+' : ''}${won(amt)} 적었어요` + (add ? ` · ${sa.name}에 더했어요` : '') + (all ? ' · 이번 달 다 적었어요' : rest ? ` · ${rest}개 남음` : ' · 지금 적을 것 끝');
       });
     },
     close: () => {}
@@ -569,6 +572,7 @@ function ruleSheet(r, ev) {
     ${db.pot.length ? pick('pot', db.pot.map(p => [p.id, p.name]), r.pot) : ''}
     ${pick('grp', [['', '묶음 알아서'], ...RULE_GRPS.filter(g => g !== '들어오는 돈').map(g => [g, g])], RULE_GRPS.includes(r.grp) ? r.grp : '')}
     ${whoPick(r.who)}
+    ${saves().length ? '<small class="soft hint">적금처럼 모으는 돈이면, 적을 때 모아 둔 돈에 더해요</small>' + pick('save', [['', '안 더함'], ...saves().map(a => [a.id, a.name])], saves().some(a => a.id === r.save) ? r.save : '') : ''}
     ${field('메모', 'memo', r.memo || '', 'maxlength="30" placeholder="자동이체, 달러 카드"')}
     ${field('약정·구독이 끝나는 날', 'end', okDate(r.end) || '', 'type="date"')}
     <div class="quick"><button type="button" data-days="">끝나는 날 없음</button><button type="button" data-days="365">1년 뒤</button><button type="button" data-days="730">2년 뒤</button></div>

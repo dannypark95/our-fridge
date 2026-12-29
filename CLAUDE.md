@@ -70,7 +70,7 @@ docs(kind, id, data jsonb, updated) 테이블 하나.
 | money | type(out·in), amt(원, 숫자. 달러로 적었으면 usd와 rate가 같이 남는다), memo, cat, date, pot(pot의 id), who, at. 정해진 것을 적은 줄에는 rule(id)과 for(어느 달 몫인지 YYYY-MM)가 남는다 |
 | pot | name, limit(한 해에 정해진 금액, 없으면 빈칸), budget(월급 통장에만. 묶음 이름마다 한 달 예산 금액), saves(월급 통장에만. 모아 둔 돈 목록: id, name, amt, cur(krw·usd), who, at, prev) |
 | todo | title, who(가족 이름 또는 같이. "누구나"는 헷갈린다는 사용자 의견으로 없앴다), due(YYYY-MM-DD 또는 빈칸), cat, done, at |
-| rule | name, amt(달마다 다르면 빈칸), day(매달 며칠), type(out·in), pot, who(주인), memo, grp(묶음, 없으면 이름으로 짐작), skip(건너뛴 달 YYYY-MM 목록), end(약정·구독이 끝나는 날 YYYY-MM-DD, 없으면 빈칸). "적기"를 누르면 금액과 날짜를 확인하는 창이 뜨고, 저장하면 money에 rule(id)과 for가 남는다 |
+| rule | name, amt(달마다 다르면 빈칸), day(매달 며칠), type(out·in), pot, who(주인), memo, grp(묶음, 없으면 이름으로 짐작), skip(건너뛴 달 YYYY-MM 목록), end(약정·구독이 끝나는 날 YYYY-MM-DD, 없으면 빈칸), cur(usd면 달러로 열린다), save(적으면 금액을 더할 모아 둔 돈의 id). "적기"를 누르면 금액과 날짜를 확인하는 창이 뜨고, 저장하면 money에 rule(id)과 for가 남는다 |
 | car | 한 줄뿐(id는 정해 둔 uuid 하나. id 칸이 uuid라 글자 id는 저장되지 않는다). place(말로 부르는 이름), spot(층 B1~B4와 자리), who, at, past(전에 적은 곳 이름 몇 개), lat·lng(지도 위치를 같이 저장하기로 고른 때만) |
 | fam | name, face(프로필 그림 이름: tomato·egg·tofu·peach·broccoli·bread·berry·lemon) |
 
