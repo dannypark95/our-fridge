@@ -101,51 +101,79 @@ async function fetchRows() {
   return rows;
 }
 
+// 어두운 바탕 하나로 둔다(사용자가 고름). 남은 돈은 왼쪽에 크게, 나머지는 이름 위·내용 아래의 칸으로 두 줄씩 놓는다
 function build(s, err) {
-  const dark = Device.isUsingDarkAppearance();
-  const ink = dark ? new Color('#f3efe8') : new Color('#1f1d1a');
-  const soft = new Color(dark ? '#f3efe8' : '#1f1d1a', .66);
-  const red = new Color(dark ? '#ff8a73' : '#c9351e');
+  const ink = new Color('#f5f1ea'), soft = new Color('#f5f1ea', .6), red = new Color('#ff8a73');
   const w = new ListWidget();
-  w.backgroundColor = dark ? new Color('#1f1d1a') : new Color('#ffffff');
+  w.backgroundColor = new Color('#1b1a18');
   w.url = SITE;
-  w.setPadding(14, 16, 14, 16);
+  w.setPadding(14, 16, 12, 16);
   // 아이폰이 알아서 정하지만 15분 뒤부터는 다시 불러도 된다고 알려 둔다
   w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
-  const small = config.widgetFamily === 'small';
+  const fam = config.widgetFamily || 'medium', small = fam === 'small', large = fam === 'large';
+  // 왼쪽으로 붙는 한 줄
+  const line = (to, text, font, color, scale) => {
+    const h = to.addStack();
+    const t = h.addText(text); t.font = font; t.textColor = color; t.lineLimit = 1; t.minimumScaleFactor = scale || .8;
+    h.addSpacer();
+    return t;
+  };
 
-  const head = w.addStack();
-  const h = head.addText('우리집'); h.font = Font.semiboldSystemFont(13); h.textColor = soft;
+  const d = new Date(), head = w.addStack();
+  head.centerAlignContent();
+  try { const ic = head.addImage(SFSymbol.named('house.fill').image); ic.imageSize = new Size(13, 13); ic.tintColor = red; head.addSpacer(5); } catch (e) {}
+  const h = head.addText('우리집'); h.font = Font.semiboldSystemFont(13); h.textColor = ink;
   head.addSpacer();
-  if (!small) { const d = new Date(); const tm = head.addText(pad(d.getHours()) + ':' + pad(d.getMinutes())); tm.font = Font.systemFont(11); tm.textColor = soft; }
-  w.addSpacer(6);
+  const stamp = small ? pad(d.getHours()) + ':' + pad(d.getMinutes()) : (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + '일월화수목금토'[d.getDay()] + ' · ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  const tm = head.addText(stamp); tm.font = Font.systemFont(11); tm.textColor = soft;
+  w.addSpacer(small ? 8 : 10);
 
   if (err) { const e = w.addText(err); e.font = Font.systemFont(14); e.textColor = ink; w.addSpacer(); return w; }
 
   const on = shown(), has = k => on.includes(k);
-  if (s.pot && has('money')) {
-    const b = w.addText(s.pot.left < 0 ? short(s.pot.left) + ' 모자람' : short(s.pot.left) + ' 남음');
-    b.font = Font.boldSystemFont(small ? 19 : 21); b.textColor = s.pot.left < 0 ? red : ink; b.minimumScaleFactor = .7; b.lineLimit = 1;
-    const n = w.addText(s.pot.name + ' · 이번 달'); n.font = Font.systemFont(11); n.textColor = soft;
-    w.addSpacer(8);
+  const some = a => a[0] + (a.length > 1 ? ' 외 ' + (a.length - 1) : '');
+  const cells = [];
+  if (has('due') && s.due.length) cells.push(['가계부 적을 것 ' + s.due.length + '개', some(s.due.map(x => x.name)), true]);
+  if (has('cal') && s.cal.length) cells.push(['오늘 일정', some(s.cal.map(x => (x.time ? x.time + ' ' : '') + x.title))]);
+  if (has('todo') && s.todo.length) cells.push(['오늘 할 일 ' + s.todo.length + '개', some(s.todo.map(x => x.title))]);
+  if (has('shop') && s.shop.length) cells.push(['살 것 ' + s.shop.length + '개', some(s.shop.map(x => x.name))]);
+  if (has('eat') && s.eat.length) cells.push(['빨리 먹을 것 ' + s.eat.length + '개', some(s.eat.map(x => x.name)), true]);
+  if (has('low') && s.low.length) cells.push(['떨어져 가는 것 ' + s.low.length + '개', some(s.low.map(x => x.name))]);
+  if (has('lim')) for (const p of s.lim) cells.push([p.name, p.left < 0 ? short(p.left) + ' 넘음' : short(p.left) + ' 남음', p.left < 0]);
+  if (has('car') && s.car) cells.push(['주차', s.car]);
+  const hero = s.pot && has('money') ? s.pot : null;
+  if (!cells.length && !hero) cells.push(['오늘 챙길 것', '없어요']);
+
+  const cell = (to, [k, v, hot], gap) => {
+    line(to, k, Font.systemFont(11), soft);
+    to.addSpacer(1);
+    line(to, v, Font.semiboldSystemFont(15), hot ? red : ink);
+    to.addSpacer(gap);
+  };
+  const big = to => {
+    line(to, hero.name + ' 남은 돈', Font.systemFont(11), soft);
+    to.addSpacer(2);
+    line(to, hero.left < 0 ? short(hero.left) + ' 모자람' : short(hero.left), Font.boldSystemFont(small ? 22 : 27), hero.left < 0 ? red : ink, .6);
+    to.addSpacer(2);
+    line(to, '이번 달', Font.systemFont(11), soft);
+  };
+
+  if (small) {
+    if (hero) { big(w); w.addSpacer(8); }
+    for (const c of cells.slice(0, hero ? 1 : 3)) cell(w, c, 6);
+    w.addSpacer();
+    return w;
   }
-  const lines = [];
-  if (has('due') && s.due.length) lines.push(['가계부 적을 것', s.due.length + '개', true]);
-  if (has('shop') && s.shop.length) lines.push(['살 것', s.shop.length + '개' + (small ? '' : ' · ' + s.shop.slice(0, 2).map(x => x.name).join(', '))]);
-  if (has('cal') && s.cal.length) lines.push(['오늘', s.cal[0].title + (s.cal.length > 1 ? ' 외 ' + (s.cal.length - 1) : '')]);
-  if (has('todo') && s.todo.length) lines.push(['오늘 할 일', s.todo.length + '개']);
-  if (has('eat') && s.eat.length) lines.push(['빨리 먹을 것', s.eat.length + '개', true]);
-  if (has('low') && s.low.length) lines.push(['떨어져 가는 것', s.low.length + '개']);
-  if (has('lim')) for (const p of s.lim) lines.push([p.name, p.left < 0 ? short(p.left) + ' 넘음' : short(p.left) + ' 남음', p.left < 0]);
-  if (has('car') && s.car) lines.push(['주차', s.car]);
-  if (!lines.length) lines.push(['오늘 챙길 것', '없음']);
-  for (const [k, v, hot] of lines.slice(0, config.widgetFamily === 'large' ? 9 : small ? 3 : s.pot && has('money') ? 4 : 6)) {
-    const row = w.addStack();
-    const a = row.addText(k); a.font = Font.systemFont(13); a.textColor = soft; a.lineLimit = 1;
-    row.addSpacer();
-    const b = row.addText(v); b.font = Font.semiboldSystemFont(13); b.textColor = hot ? red : ink; b.lineLimit = 1;
-    w.addSpacer(3);
-  }
+  // 두 칸: 왼쪽 너비를 정해 두어 오른쪽 칸이 늘 같은 자리에서 시작한다
+  const rows = large ? 6 : 3, body = w.addStack();
+  body.topAlignContent();
+  const L = body.addStack(); L.layoutVertically(); L.size = new Size(150, 0);
+  body.addSpacer(12);
+  const R = body.addStack(); R.layoutVertically();
+  const list = hero ? cells.slice(0, rows) : cells.slice(0, rows * 2);
+  if (hero) { big(L); list.forEach(c => cell(R, c, 7)); }
+  else if (list.length <= rows) { list.forEach(c => cell(L, c, 7)); R.addSpacer(); }
+  else list.forEach((c, i) => cell(i % 2 ? R : L, c, 7));
   w.addSpacer();
   return w;
 }
