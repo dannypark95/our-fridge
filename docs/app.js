@@ -365,7 +365,14 @@ function fxPart(isUsd, rate) {
     `<div id="fxbox" ${isUsd ? '' : 'hidden'}>${field('1달러에 몇 원', 'rate', rate || fx.rate || '', 'inputmode="decimal" placeholder="1340"')}<p id="fxsum" class="say"></p></div>`;
 }
 function fxSum() {
-  const box = $('#fxbox');
+  const box = $('#fxbox'), sv = $('#svsum');
+  // 모아 둔 돈 창: 달러로 적으면 원화로 얼마인지 바로 보여 준다
+  if (sv) {
+    const v = values(), on = v.cur === 'usd', inp = $('#sheet [name="amt"]'), d = dec(v.amt);
+    if (inp) inp.setAttribute('inputmode', on ? 'decimal' : 'numeric');
+    sv.hidden = !on;
+    if (on) sv.innerHTML = !fx.rate ? '환율을 못 받아 원화로는 나중에 보여요' : d ? `${usd(d)}는 <b>${won(d * fx.rate)}</b><span class="soft"> · 1달러 ${won(fx.rate)}</span>` : `<span class="soft">오늘 1달러 ${won(fx.rate)}</span>`;
+  }
   if (!box) return;
   const v = values(), on = v.cur === 'usd', inp = $('#sheet [name="amt"]');
   box.hidden = !on;
@@ -761,11 +768,11 @@ function rMoney() {
   if (budPot()) {
     const sv = saves().slice().sort((x, y) => saveWon(y) - saveWon(x));
     if (sv.length) {
-      const noFx = sv.some(a => a.cur === 'usd') && !fx.rate, tot = sum(sv.map(a => ({ amt: saveWon(a) })));
+      const noFx = sv.some(a => a.cur === 'usd' && !saveRate(a)), tot = sum(sv.map(a => ({ amt: saveWon(a) })));
       h += `<h2 class="rh">모아 둔 돈<button type="button" class="link" id="saveNew">추가</button></h2><ul class="rules">` + sv.map(a => {
-        const d = a.at ? new Date(a.at) : null, df = a.prev === '' || a.prev == null ? 0 : (Number(a.amt) || 0) - Number(a.prev), sh = n => a.cur === 'usd' ? usd(n) : won(n);
+        const d = a.at ? new Date(a.at) : null, df = a.prev === '' || a.prev == null ? 0 : (Number(a.amt) || 0) - Number(a.prev), sh = n => a.cur === 'usd' ? (saveRate(a) ? `${won(n * saveRate(a))}(${usd(n)})` : usd(n)) : won(n);
         const sub = [a.who === '같이' ? '' : esc(a.who || ''), d ? `${d.getMonth() + 1}월 ${d.getDate()}일에 적음` : '', df ? `지난번보다 ${df > 0 ? '+' : '-'}${sh(Math.abs(df))}` : ''].filter(Boolean).join(' · ');
-        const amt = a.cur === 'usd' ? `<span class="ramt usd2"><b>${usd(a.amt)}</b><small class="soft">${fx.rate ? '약 ' + eok(saveWon(a)) : ''}</small></span>` : `<span class="ramt">${won(a.amt)}</span>`;
+        const amt = a.cur === 'usd' ? (saveRate(a) ? `<span class="ramt usd2"><b>${won(saveWon(a))}</b><small class="soft">${usd(a.amt)}</small></span>` : `<span class="ramt usd2"><b>${usd(a.amt)}</b><small class="soft">환율 못 받음</small></span>`) : `<span class="ramt">${won(a.amt)}</span>`;
         return `<li class="rr"><button type="button" class="txt" data-save="${esc(a.id)}"><b>${esc(a.name)}</b><small class="soft">${sub}</small></button>${amt}</li>`;
       }).join('') + `</ul><p class="say tot">모두 <b>${eok(tot)}</b>${noFx ? '<span class="soft"> · 달러는 환율을 못 받아 뺐어요</span>' : fx.rate && sv.some(a => a.cur === 'usd') ? `<span class="soft"> · 1달러 ${won(fx.rate)}</span>` : ''}</p>`;
     } else h += `<button type="button" class="fold" id="saveNew"><span class="ft"><b>모아 둔 돈 적기</b><small class="soft">저축, 적금, 주식을 적어 두고 같이 봐요</small></span>${IC.go}</button>`;
@@ -829,7 +836,7 @@ function rMoney() {
   const pots = Object.fromEntries(db.pot.map(p => [p.id, p.name]));
   return cur.sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : (b.at || 0) - (a.at || 0)).map(x => {
     const d = parse(x.date);
-    const sub = [`${d.getMonth() + 1}월 ${d.getDate()}일`, x.type === 'in' ? '수입' : x.cat, pots[x.pot], x.who].filter(Boolean).map(esc).join(' · ');
+    const sub = [`${d.getMonth() + 1}월 ${d.getDate()}일`, x.usd ? usd(x.usd) : '', x.type === 'in' ? '수입' : x.cat, pots[x.pot], x.who].filter(Boolean).map(esc).join(' · ');
     return `<li data-id="${esc(x.id)}"><button type="button" class="txt" data-do="edit"><b>${esc(x.memo || x.cat || '수입')}</b><small class="soft">${sub}</small></button><span class="qty ${x.type === 'in' ? 'plus' : ''}">${x.type === 'in' ? '+' : ''}${won(x.amt)}</span></li>`;
   }).join('') || empty('이번 달에 적은 게 없어요', 'money');
 }
@@ -866,7 +873,9 @@ function moneySheet(it, ev) {
 
 // 모아 둔 돈(저축, 적금, 주식): 통장마다 지금 얼마 있는지만 손으로 적어 둘이 같이 본다. 새 종류를 만들지 않고 월급 통장의 saves에 둔다
 function saves() { const p = budPot(); return p && Array.isArray(p.saves) ? p.saves : []; }
-function saveWon(a) { return a.cur === 'usd' ? (Number(a.amt) || 0) * (fx.rate || 0) : Number(a.amt) || 0; }
+// 달러 계좌는 오늘 환율로, 환율을 못 받았으면 적을 때의 환율로 원화를 셈한다
+function saveRate(a) { return fx.rate || Number(a.rate) || 0; }
+function saveWon(a) { return a.cur === 'usd' ? (Number(a.amt) || 0) * saveRate(a) : Number(a.amt) || 0; }
 function saveSheet(a, ev) {
   const p = budPot();
   if (!p) return toast('먼저 월급 통장을 추가해 주세요');
@@ -876,6 +885,7 @@ function saveSheet(a, ev) {
     ${field('이름', 'name', a.name, 'required maxlength="30" placeholder="청약, 적금, 주식 계좌"')}
     ${field('지금 있는 돈', 'amt', a.amt, 'inputmode="numeric" required placeholder="0" class="amt"')}
     ${pick('cur', [['krw', '원'], ['usd', '달러']], a.cur === 'usd' ? 'usd' : 'krw')}
+    <p id="svsum" class="say" hidden></p>
     ${whoPick(a.who)}
     <div class="acts"><button class="main mag">저장</button>${isNew ? '<button type="button" data-act="close">닫기</button>' : '<button type="button" class="del" data-act="del">지우기</button>'}</div>`, ev, {
     msg: isNew ? '추가했어요' : '저장했어요',
@@ -883,12 +893,13 @@ function saveSheet(a, ev) {
       const amt = v.cur === 'usd' ? dec(v.amt) : num(v.amt), cur0 = v.cur === 'usd' ? 'usd' : 'krw';
       // 금액이 바뀌면 지난번 금액을 남겨 얼마나 늘었는지 보여 준다
       const moved = !isNew && a.cur === cur0 && Number(a.amt) !== amt;
-      const n = { ...a, name: v.name.trim(), amt, cur: cur0, who: v.who || '', at: Date.now(), ...(moved ? { prev: Number(a.amt) || 0 } : a.cur !== cur0 ? { prev: '' } : {}) };
+      const n = { ...a, name: v.name.trim(), amt, cur: cur0, rate: cur0 === 'usd' ? fx.rate || a.rate || '' : '', who: v.who || '', at: Date.now(), ...(moved ? { prev: Number(a.amt) || 0 } : a.cur !== cur0 ? { prev: '' } : {}) };
       put('pot', { ...p, saves: [...saves().filter(x => x.id !== a.id), n] });
     },
     del: () => put('pot', { ...p, saves: saves().filter(x => x.id !== a.id) }),
     close: () => {}
   });
+  fxSum();
 }
 
 function potSheet(p, ev) {
