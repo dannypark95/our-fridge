@@ -670,6 +670,12 @@ function rMoney() {
         ? `<span class="ramt ${sign ? 'plus' : ''}">${sign}${won(amt)}</span><span class="rok" aria-label="적음">${IC_OK}</span>`
         : skip ? `<button type="button" class="link off" data-unskip="${esc(r.id)}" ${ymAttr}>이번 달 없음</button>`
         : `${amt ? `<span class="ramt soft">${sign}${won(amt)}</span>` : ''}<button type="button" class="link" data-pay="${esc(r.id)}" ${ymAttr}>적기</button>`;
+      // "적을 것"은 할 일처럼 보인다: 왼쪽 체크 칸, 이름, 며칠 지났는지. 칸이나 줄을 누르면 금액 적는 창이 뜬다
+      if (flat) {
+        const late = Math.round((parse(t) - parse(d)) / 864e5);
+        const info = [`${parse(d).getDate()}일`, late > 0 ? `${late}일 지남` : '오늘', r.who === '같이' ? '' : r.who].filter(Boolean).map(esc).join(' · ');
+        return `<li class="rr do"><button type="button" class="chk" data-pay="${esc(r.id)}" ${ymAttr} aria-label="${esc(r.name)} 적기"></button><button type="button" class="txt" data-pay="${esc(r.id)}" ${ymAttr}><b>${esc(r.name)}</b><small class="soft">${info}</small></button>${amt ? `<span class="ramt soft">${sign}${won(amt)}</span>` : ''}</li>`;
+      }
       return `<li class="rr ${paid || skip ? 'paid' : ''}"><span class="rd ${!flat && !paid && !skip && d <= t ? 'red' : ''}">${parse(d).getDate()}일</span><button type="button" class="txt" data-rule="${esc(r.id)}"><b>${esc(r.name)}</b><small class="soft">${sub}</small></button>${right}</li>`;
     };
     // 지난달은 그 달에 적은 것이 하나라도 있을 때만 챙긴다. 앱을 쓰기 전의 달까지 "적을 것"으로 조르지 않는다
