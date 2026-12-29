@@ -91,6 +91,7 @@ docs(kind, id, data jsonb, updated) 테이블 하나.
 
 - 홈 화면 웹 앱에는 애플 위젯을 붙일 수 없어서, 무료 앱 Scriptable로 위젯을 띄운다(2026-12-29, 사용자가 Scriptable을 깔았다). 스크립트는 docs/widget.js이고 사용자가 내용을 Scriptable에 붙여 넣는다
 - 보여 주는 것: 월급 남은 돈, 가계부 적을 것 개수, 살 것, 오늘 일정, 빨리 먹을 것, 주차한 곳. 셈은 app.js의 것을 줄여 옮긴 것이라 app.js의 셈(ruleDate, rulePaid, potMonth, urgent)을 바꾸면 widget.js의 summary도 같이 고친다. 공휴일 표는 옮기지 않았다(주말만 당긴다)
+- 보일 것은 Scriptable에서 스크립트를 실행해 "보일 것 고르기"로 고른다(그 아이폰에만 저장). 위젯마다 다르게 하려면 위젯 편집의 Parameter 칸에 이름을 쉼표로 적는다: 돈, 적을것, 살것, 일정, 할일, 먹을것, 생필품, 복지카드, 주차
 - 비밀번호는 처음 실행할 때 물어 그 아이폰의 키체인에만 둔다. widget.js에는 공개되어도 되는 주소, publishable 키, 공용 계정 이메일만 있다
 - 다시 불러오는 때는 아이폰이 정한다(보통 15분~1시간). 위젯을 누르면 홈 화면 앱이 아니라 Safari로 열린다
 
