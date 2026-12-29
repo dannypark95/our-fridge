@@ -134,6 +134,11 @@ li { display: flex; align-items: center; gap: 12px; padding: 9px 0; min-height: 
 .head { font-size: 16px; min-height: 0; opacity: var(--soft); }
 .none { opacity: var(--soft); }
 li.done .txt { text-decoration: line-through; opacity: var(--soft); }
+li.past .txt b { opacity: var(--soft); }
+.rr .ramt.usd2 { display: flex; flex-direction: column; align-items: flex-end; }
+.rr .ramt.usd2 b { font-weight: 400; }
+.rr .ramt.usd2 small { font-size: 14px; }
+.say.tot { margin: 8px 4px 0; }
 ul.arrive li { animation: arrive .36s ease-out both; }
 ul.arrive li:nth-child(2) { animation-delay: .04s; }
 ul.arrive li:nth-child(3) { animation-delay: .08s; }

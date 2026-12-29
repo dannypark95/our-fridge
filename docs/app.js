@@ -265,9 +265,16 @@ function rRecipes() {
   }).join('') || empty(st.fav === 'fav' ? '하트를 눌러 모아 보세요' : '자주 해 먹는 것부터 적어 보세요', 'recipes');
 }
 
+// 오늘 일정 중 시작하고 한 시간이 지난 것은 지난 일정으로 본다(끝나는 시간을 따로 받지 않는다)
+function calPast(x) {
+  if (x.date !== today() || !/^\d\d:\d\d$/.test(x.time || '')) return false;
+  const n = new Date();
+  return n.getHours() * 60 + n.getMinutes() >= Number(x.time.slice(0, 2)) * 60 + Number(x.time.slice(3)) + 60;
+}
 function calRow(x, withDate) {
-  const sub = [withDate ? nice(x.date) : '', niceTime(x.time), x.place, x.who, x.memo].filter(Boolean).map(esc).join(' · ');
-  return `<li data-id="${esc(x.id)}"><button type="button" class="txt" data-do="edit"><b>${esc(x.title)}</b><small class="soft">${sub}</small></button>${x.who === '같이' ? db.fam.map(f => face(f.face, 26)).join('') : faceOf(x.who, 30)}</li>`;
+  const past = calPast(x);
+  const sub = [past ? '지남' : '', withDate ? nice(x.date) : '', niceTime(x.time), x.place, x.who, x.memo].filter(Boolean).map(esc).join(' · ');
+  return `<li data-id="${esc(x.id)}" class="${past ? 'past' : ''}"><button type="button" class="txt" data-do="edit"><b>${esc(x.title)}</b><small class="soft">${sub}</small></button>${x.who === '같이' ? db.fam.map(f => face(f.face, 26)).join('') : faceOf(x.who, 30)}</li>`;
 }
 
 function rCal() {
@@ -303,7 +310,7 @@ function title() {
   const u = urgent().length;
   const open = db.todo.filter(x => !x.done);
   $('#n-house').textContent = left || '';
-  $('#n-plan').textContent = (db.cal.filter(x => x.date === today()).length + open.filter(x => okDate(x.due) && x.due <= today()).length) || '';
+  $('#n-plan').textContent = (db.cal.filter(x => x.date === today() && !calPast(x)).length + open.filter(x => okDate(x.due) && x.due <= today()).length) || '';
   if (!loaded) return '우리집';
   switch (st.tab) {
     case 'home': return nice(today());
@@ -331,6 +338,49 @@ const GUESS = {
   경조사: /축의|부의|조의|선물|용돈|생신|생일|돌잔치/
 };
 function won(n) { return Math.round(Number(n) || 0).toLocaleString('ko-KR') + '원'; }
+// 환율: 하루에 두 번쯤 받아 이 휴대폰에 둔다. 받을 때 금액이나 이름은 보내지 않는다. 못 받으면 창에서 손으로 적는다
+let fx = (() => { try { return JSON.parse(localStorage.getItem('fridge.fx')) || {}; } catch { return {}; } })();
+async function fxLoad() {
+  if (fx.rate && Date.now() - fx.at < 12 * 3600e3) return;
+  try {
+    const j = await (await fetch('https://open.er-api.com/v6/latest/USD')).json(), v = Number(j && j.rates && j.rates.KRW);
+    if (v > 500 && v < 5000) {
+      fx = { rate: Math.round(v * 10) / 10, at: Date.now() };
+      try { localStorage.setItem('fridge.fx', JSON.stringify(fx)); } catch {}
+      if (st.tab === 'money') render();
+    }
+  } catch {}
+}
+function dec(s) { return Number(String(s ?? '').replace(/[^\d.]/g, '')) || 0; }
+function usd(n) { return '$' + (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+// 큰 돈은 억·만으로 줄여 읽는다
+function eok(n) {
+  n = Math.round(Number(n) || 0);
+  const a = Math.abs(n), e = Math.floor(a / 1e8), m = Math.floor(a % 1e8 / 1e4);
+  return a < 1e4 ? won(n) : (n < 0 ? '-' : '') + [e ? e + '억' : '', m ? m.toLocaleString('ko-KR') + '만' : ''].filter(Boolean).join(' ') + ' 원';
+}
+// 금액 칸 아래의 원·달러 고르기. 달러를 고르면 환율 칸과 원화로 얼마인지가 보인다
+function fxPart(isUsd, rate) {
+  return pick('cur', [['krw', '원'], ['usd', '달러']], isUsd ? 'usd' : 'krw') +
+    `<div id="fxbox" ${isUsd ? '' : 'hidden'}>${field('1달러에 몇 원', 'rate', rate || fx.rate || '', 'inputmode="decimal" placeholder="1340"')}<p id="fxsum" class="say"></p></div>`;
+}
+function fxSum() {
+  const box = $('#fxbox');
+  if (!box) return;
+  const v = values(), on = v.cur === 'usd', inp = $('#sheet [name="amt"]');
+  box.hidden = !on;
+  // 숫자 자판에는 소수점이 없어서 달러일 때는 소수점 있는 자판을 띄운다
+  if (inp) inp.setAttribute('inputmode', on ? 'decimal' : 'numeric');
+  if (!on) return;
+  const d = dec(v.amt), r = dec(v.rate);
+  $('#fxsum').innerHTML = !r ? '환율을 적어 주세요' : d ? `${usd(d)}는 <b>${won(d * r)}</b>` : fx.rate && r === fx.rate ? '오늘 환율이에요. 실제 환율로 고쳐도 돼요' : '';
+}
+// 창에서 받은 값을 원화로. 달러면 달러 금액과 환율도 같이 돌려준다
+function fxAmt(v, krw) {
+  if (v.cur !== 'usd') return { amt: krw, usd: '', rate: '' };
+  const d = dec(v.amt), r = dec(v.rate);
+  return { amt: Math.round(d * r), usd: d || '', rate: r || '' };
+}
 function sum(a) { return a.reduce((s, x) => s + (Number(x.amt) || 0), 0); }
 function inMonth(x, ym) { return okDate(x.date) && x.date.slice(0, 7) === ym[0] + '-' + String(ym[1] + 1).padStart(2, '0'); }
 function num(s) { return Math.round(Number(String(s ?? '').replace(/[^\d.]/g, '')) || 0); }
@@ -411,23 +461,29 @@ function potMonth(p, ym) {
 function payRule(r, ym, ev) {
   if (ruleDone(r, ym)) return;
   const type = r.type === 'in' ? 'in' : 'out';
+  // 달러 카드는 달러로 적으면 원화로 바꿔 넣는다. 한 번 달러로 적은 줄은 다음에도 달러로 열린다
+  const isUsd = r.cur === 'usd' || (r.cur !== 'krw' && /달러/.test(r.memo || ''));
   sheet(`<h2>${esc(r.name)} 적기</h2>
-    ${field('금액', 'amt', r.amt || '', 'inputmode="numeric" required')}
+    ${field('금액', 'amt', isUsd ? '' : r.amt || '', 'inputmode="numeric" required')}
+    ${fxPart(isUsd)}
     ${field(type === 'in' ? '들어온 날' : '나간 날', 'date', ruleDate(r, ym), 'type="date" required')}
     <div class="acts"><button class="main mag">적기</button><button type="button" data-act="skip">이번 달은 없음</button></div>`, ev, {
     msg: '',
     skip: () => { undoable(`${r.name}, ${ym[1] + 1}월은 건너뛰었어요`, () => { put('rule', { ...r, skip: [...(Array.isArray(r.skip) ? r.skip : []), ymKey(ym)].slice(-24) }); }); },
     save: v => {
-      const amt = num(v.amt), date = okDate(v.date) || ruleDate(r, ym);
-      if (!amt) { toast('금액을 적어 주세요'); return false; }
+      const f = fxAmt(v, num(v.amt)), amt = f.amt, date = okDate(v.date) || ruleDate(r, ym);
+      if (!amt) { toast(v.cur === 'usd' ? '달러 금액과 환율을 적어 주세요' : '금액을 적어 주세요'); return false; }
       undoable(`${r.name} ${type === 'in' ? '+' : ''}${won(amt)} 적었어요`, () => {
-        put('money', { id: crypto.randomUUID(), type, amt, memo: r.name, cat: type === 'in' ? '' : guessCat(r.name), date, pot: r.pot || '', who: me(), rule: r.id, for: ymKey(ym), at: Date.now() });
+        const c = v.cur === 'usd' ? 'usd' : 'krw';
+        if ((r.cur || '') !== c && (c === 'usd' || r.cur)) put('rule', { ...r, cur: c });
+        put('money', { id: crypto.randomUUID(), type, amt, ...(f.usd ? { usd: f.usd, rate: f.rate } : {}), memo: r.name, cat: type === 'in' ? '' : guessCat(r.name), date, pot: r.pot || '', who: me(), rule: r.id, for: ymKey(ym), at: Date.now() });
         const t = today(), rest = db.rule.filter(x => !ruleDone(x, ym) && ruleDate(x, ym) <= t).length, all = db.rule.every(x => ruleDone(x, ym));
         return `${r.name} ${type === 'in' ? '+' : ''}${won(amt)} 적었어요` + (all ? ' · 이번 달 다 적었어요' : rest ? ` · ${rest}개 남음` : ' · 지금 적을 것 끝');
       });
     },
     close: () => {}
   });
+  fxSum();
 }
 const RULE_GRPS = ['들어오는 돈', '카드값', '고정비', '구독', '저축·용돈'];
 const IC_OK = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -697,6 +753,20 @@ function rMoney() {
     }).join('') + '</ul><button type="button" class="link also newRule">매달 정해진 것 추가</button>';
   }
 
+  // 모아 둔 돈: 통장마다 지금 있는 돈과 합계. 달러는 오늘 환율로 원화를 곁들인다
+  if (budPot()) {
+    const sv = saves().slice().sort((x, y) => saveWon(y) - saveWon(x));
+    if (sv.length) {
+      const noFx = sv.some(a => a.cur === 'usd') && !fx.rate, tot = sum(sv.map(a => ({ amt: saveWon(a) })));
+      h += `<h2 class="rh">모아 둔 돈<button type="button" class="link" id="saveNew">추가</button></h2><ul class="rules">` + sv.map(a => {
+        const d = a.at ? new Date(a.at) : null, df = a.prev === '' || a.prev == null ? 0 : (Number(a.amt) || 0) - Number(a.prev), sh = n => a.cur === 'usd' ? usd(n) : won(n);
+        const sub = [a.who === '같이' ? '' : esc(a.who || ''), d ? `${d.getMonth() + 1}월 ${d.getDate()}일에 적음` : '', df ? `지난번보다 ${df > 0 ? '+' : '-'}${sh(Math.abs(df))}` : ''].filter(Boolean).join(' · ');
+        const amt = a.cur === 'usd' ? `<span class="ramt usd2"><b>${usd(a.amt)}</b><small class="soft">${fx.rate ? '약 ' + eok(saveWon(a)) : ''}</small></span>` : `<span class="ramt">${won(a.amt)}</span>`;
+        return `<li class="rr"><button type="button" class="txt" data-save="${esc(a.id)}"><b>${esc(a.name)}</b><small class="soft">${sub}</small></button>${amt}</li>`;
+      }).join('') + `</ul><p class="say tot">모두 <b>${eok(tot)}</b>${noFx ? '<span class="soft"> · 달러는 환율을 못 받아 뺐어요</span>' : fx.rate && sv.some(a => a.cur === 'usd') ? `<span class="soft"> · 1달러 ${won(fx.rate)}</span>` : ''}</p>`;
+    } else h += `<button type="button" class="fold" id="saveNew"><span class="ft"><b>모아 둔 돈 적기</b><small class="soft">저축, 적금, 주식을 적어 두고 같이 봐요</small></span>${IC.go}</button>`;
+  }
+
   // 예산: 정해 둔 묶음마다 이번 달에 얼마 남았는지. 안 정했으면 짜러 가는 한 줄만 둔다
   const bp = budPot(), bud = bp && bp.budget && Object.keys(bp.budget).length ? bp.budget : null;
   if (bud) {
@@ -764,7 +834,8 @@ function moneySheet(it, ev) {
   const isNew = !it;
   it = it || { id: crypto.randomUUID(), type: 'out', amt: '', memo: '', cat: '', date: today(), pot: st.pot, who: me(), at: Date.now() };
   sheet(`<h2>${isNew ? '가계부 적기' : esc(it.memo || it.cat || '수입')}</h2>
-    ${field('금액', 'amt', it.amt, 'inputmode="numeric" required placeholder="0" class="amt"')}
+    ${field('금액', 'amt', it.usd || it.amt, 'inputmode="numeric" required placeholder="0" class="amt"')}
+    ${fxPart(!!it.usd, it.rate)}
     ${field('내용', 'memo', it.memo, 'placeholder="점심, 이마트"')}
     ${pick('type', [['out', '지출'], ['in', '수입']], it.type === 'in' ? 'in' : 'out')}
     ${db.pot.length ? pick('pot', db.pot.map(p => [p.id, p.name]), it.pot) : ''}
@@ -776,13 +847,42 @@ function moneySheet(it, ev) {
     // 한 번 쓴 돈이 아니라 매달 나가는 것이면 정해진 것 창으로 넘어간다
     rule: () => { ruleSheet(null, null); return false; },
     save: v => {
-      const amt = (parseMoney(String(v.amt || '')) || {}).amt || 0;
-      if (!amt) { toast('금액을 적어 주세요'); return false; }
+      const f = fxAmt(v, (parseMoney(String(v.amt || '')) || {}).amt || 0), amt = f.amt;
+      if (!amt) { toast(v.cur === 'usd' ? '달러 금액과 환율을 적어 주세요' : '금액을 적어 주세요'); return false; }
       toast(isNew ? won(amt) + ' 적었어요' : '저장했어요');
       if (v.pot) st.pot = v.pot;
-      put('money', { ...it, ...v, amt, cat: v.type === 'in' ? '' : v.cat || guessCat(v.memo || '') });
+      delete v.cur;
+      put('money', { ...it, ...v, amt, usd: f.usd, rate: f.rate, cat: v.type === 'in' ? '' : v.cat || guessCat(v.memo || '') });
     },
     del: () => del('money', it.id),
+    close: () => {}
+  });
+  fxSum();
+}
+
+// 모아 둔 돈(저축, 적금, 주식): 통장마다 지금 얼마 있는지만 손으로 적어 둘이 같이 본다. 새 종류를 만들지 않고 월급 통장의 saves에 둔다
+function saves() { const p = budPot(); return p && Array.isArray(p.saves) ? p.saves : []; }
+function saveWon(a) { return a.cur === 'usd' ? (Number(a.amt) || 0) * (fx.rate || 0) : Number(a.amt) || 0; }
+function saveSheet(a, ev) {
+  const p = budPot();
+  if (!p) return toast('먼저 월급 통장을 추가해 주세요');
+  const isNew = !a;
+  a = a || { id: crypto.randomUUID(), name: '', amt: '', cur: 'krw', who: me() };
+  sheet(`<h2>${isNew ? '모아 둔 돈 추가' : esc(a.name)}</h2>
+    ${field('이름', 'name', a.name, 'required maxlength="30" placeholder="청약, 적금, 주식 계좌"')}
+    ${field('지금 있는 돈', 'amt', a.amt, 'inputmode="numeric" required placeholder="0" class="amt"')}
+    ${pick('cur', [['krw', '원'], ['usd', '달러']], a.cur === 'usd' ? 'usd' : 'krw')}
+    ${whoPick(a.who)}
+    <div class="acts"><button class="main mag">저장</button>${isNew ? '<button type="button" data-act="close">닫기</button>' : '<button type="button" class="del" data-act="del">지우기</button>'}</div>`, ev, {
+    msg: isNew ? '추가했어요' : '저장했어요',
+    save: v => {
+      const amt = v.cur === 'usd' ? dec(v.amt) : num(v.amt), cur0 = v.cur === 'usd' ? 'usd' : 'krw';
+      // 금액이 바뀌면 지난번 금액을 남겨 얼마나 늘었는지 보여 준다
+      const moved = !isNew && a.cur === cur0 && Number(a.amt) !== amt;
+      const n = { ...a, name: v.name.trim(), amt, cur: cur0, who: v.who || '', at: Date.now(), ...(moved ? { prev: Number(a.amt) || 0 } : a.cur !== cur0 ? { prev: '' } : {}) };
+      put('pot', { ...p, saves: [...saves().filter(x => x.id !== a.id), n] });
+    },
+    del: () => put('pot', { ...p, saves: saves().filter(x => x.id !== a.id) }),
     close: () => {}
   });
 }
@@ -1045,7 +1145,7 @@ function rHome() {
 if (car && car.place) tiles.push(tile('data-car', IC.car, '주차', [car.place, car.spot].filter(Boolean).join(' '), [car.who, carWhen(car.at)].filter(Boolean).join(' · ')));
 
   const byTime = (a, b) => String(a.time || '').localeCompare(String(b.time || ''));
-  const ev = db.cal.filter(x => x.date === t).sort(byTime);
+  const ev = db.cal.filter(x => x.date === t && !calPast(x)).sort(byTime);
   const nx = db.cal.filter(x => okDate(x.date) && x.date > t).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : byTime(a, b))[0];
   if (ev.length) out.push(block('cal', `오늘 일정 ${ev.length}개`, ev.map(x => line(x.title, [niceTime(x.time), x.place].filter(Boolean).join(' · '))).join('')));
   else if (nx) out.push(block('cal', '다가오는 일정', line(nx.title, nice(nx.date))));
@@ -1796,6 +1896,8 @@ function wire() {
       return render();
     }
     if (q('#budEdit')) return budgetSheet(e);
+    if (q('#saveNew')) return saveSheet(null, e);
+    if ((b = q('[data-save]'))) { const a = saves().find(x => x.id === b.dataset.save); return a && saveSheet(a, e); }
     if ((b = q('[data-mm]'))) { st.mm = b.dataset.mm.split('-').map(Number); haptic(); return render(); }
     if ((b = q('[data-pot]'))) { const p = db.pot.find(x => x.id === b.dataset.pot); return p && potSheet(p, e); }
     if ((b = q('[data-pay]'))) {
@@ -1893,8 +1995,9 @@ function wire() {
     vv.addEventListener('scroll', fit);
     fit();
   }
-  $('#sheet').addEventListener('input', () => { if (cur && cur.kind) refreshQ(); if (cur && cur.bud !== undefined) budSum(); });
+  $('#sheet').addEventListener('input', () => { if (cur && cur.kind) refreshQ(); if (cur && cur.bud !== undefined) budSum(); fxSum(); });
   $('#sheet').addEventListener('change', e => {
+    fxSum();
     if (cur && cur.kind) refreshQ();
     const tm = e.target.closest('.tm');
     if (!tm) return;
@@ -2102,6 +2205,7 @@ async function start() {
   st.mm = [d.getFullYear(), d.getMonth()];
   st.day = today();
   setTab(location.hash.slice(1));
+  fxLoad();
   await poll();
   if (sess && !loaded) toast('불러오지 못했어요');
 }

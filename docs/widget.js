@@ -54,7 +54,9 @@ function summary(rows, now) {
   const shop = of('shop').filter(x => !x.done);
   const soon = new Date(now); soon.setDate(soon.getDate() + 3);
   const eat = of('stock').filter(x => /^\d{4}-\d\d-\d\d$/.test(x.exp || '') && x.exp <= ymd(soon));
-  const cal = of('cal').filter(x => x.date === t).sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
+  // 시작하고 한 시간이 지난 오늘 일정은 뺀다
+  const mins = now.getHours() * 60 + now.getMinutes();
+  const cal = of('cal').filter(x => x.date === t && !(/^\d\d:\d\d$/.test(x.time || '') && mins >= Number(x.time.slice(0, 2)) * 60 + Number(x.time.slice(3)) + 60)).sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
   const car = of('car')[0];
   const todo = of('todo').filter(x => !x.done && /^\d{4}-\d\d-\d\d$/.test(x.due || '') && x.due <= t);
   const low = of('supply').filter(x => x.st === 'low' || x.st === 'none');
