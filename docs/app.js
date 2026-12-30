@@ -320,7 +320,8 @@ function title() {
     case 'supply': return db.supply.length ? `생필품 ${db.supply.length}가지` : '생필품';
     case 'recipes': return db.recipes.length ? `레시피 ${db.recipes.length}개` : '레시피';
     case 'todo': return open.length ? `할 일 ${open.length}개` : '할 일을 다 했어요';
-    case 'money': return `${st.mm[1] + 1}월 ${won(sum(db.money.filter(x => x.type !== 'in' && inMonth(x, st.mm))))}`;
+    // 제목에 쓴 돈을 붙였더니 무슨 숫자인지 모르겠다는 사용자 의견으로 달만 남겼다. 쓴 돈은 아래 월급 면에 이름과 함께 있다
+    case 'money': return `${st.mm[0] === new Date().getFullYear() ? '' : st.mm[0] + '년 '}${st.mm[1] + 1}월 가계부`;
     default: return `${st.ym[0]}년 ${st.ym[1] + 1}월`;
   }
 }
@@ -769,12 +770,16 @@ function rMoney() {
     const sv = saves().slice().sort((x, y) => saveWon(y) - saveWon(x));
     if (sv.length) {
       const noFx = sv.some(a => a.cur === 'usd' && !saveRate(a)), tot = sum(sv.map(a => ({ amt: saveWon(a) })));
-      h += `<h2 class="rh">모아 둔 돈<button type="button" class="link" id="saveNew">추가</button></h2><ul class="rules">` + sv.map(a => {
-        const d = a.at ? new Date(a.at) : null, df = a.prev === '' || a.prev == null ? 0 : (Number(a.amt) || 0) - Number(a.prev), sh = n => a.cur === 'usd' ? (saveRate(a) ? `${won(n * saveRate(a))}(${usd(n)})` : usd(n)) : won(n);
-        const sub = [a.who === '같이' ? '' : esc(a.who || ''), d ? `${d.getMonth() + 1}월 ${d.getDate()}일에 적음` : '', df ? `지난번보다 ${df > 0 ? '+' : '-'}${sh(Math.abs(df))}` : ''].filter(Boolean).join(' · ');
-        const amt = a.cur === 'usd' ? (saveRate(a) ? `<span class="ramt usd2"><b>${won(saveWon(a))}</b><small class="soft">${usd(a.amt)}</small></span>` : `<span class="ramt usd2"><b>${usd(a.amt)}</b><small class="soft">환율 못 받음</small></span>`) : `<span class="ramt">${won(a.amt)}</span>`;
-        return `<li class="rr"><button type="button" class="txt" data-save="${esc(a.id)}"><b>${esc(a.name)}</b><small class="soft">${sub}</small></button>${amt}</li>`;
-      }).join('') + `</ul><p class="say tot">모두 <b>${eok(tot)}</b>${noFx ? '<span class="soft"> · 달러는 환율을 못 받아 뺐어요</span>' : fx.rate && sv.some(a => a.cur === 'usd') ? `<span class="soft"> · 1달러 ${won(fx.rate)}</span>` : ''}</p>`;
+      // 글자를 줄였다: 주인은 얼굴 그림으로, 합계는 맨 위에 크게, 늘어난 돈만 초록으로. 금액이 바뀌면 숫자가 굴러간다(data-cnt)
+      const note = noFx ? '달러는 환율을 못 받아 뺐어요' : fx.rate && sv.some(a => a.cur === 'usd') ? `1달러 ${won(fx.rate)}` : '';
+      h += `<h2 class="rh">모아 둔 돈<button type="button" class="link" id="saveNew">추가</button></h2><ul class="rules"><li class="rr svt"><strong data-cnt="${Math.round(tot)}" data-key="svtot">${won(tot)}</strong>${note ? `<small class="soft">${note}</small>` : ''}</li>` + sv.map(a => {
+        const df = a.prev === '' || a.prev == null ? 0 : (Number(a.amt) || 0) - Number(a.prev), isUsd = a.cur === 'usd', sh = n => isUsd ? usd(n) : won(n);
+        const up = df ? `<span class="${df > 0 ? 'plus' : 'soft'}">${df > 0 ? '+' : '-'}${sh(Math.abs(df))}</span>` : '';
+        const who = a.who === '같이' ? db.fam.map(f => face(f.face, 22)).join('') : faceOf(a.who, 28);
+        const low = isUsd ? [`<span class="soft">${saveRate(a) ? usd(a.amt) : '환율 못 받음'}</span>`, up].filter(Boolean).join(' ') : up;
+        const main = isUsd && !saveRate(a) ? `<b>${usd(a.amt)}</b>` : `<b data-cnt="${Math.round(saveWon(a))}" data-key="sv${esc(a.id)}">${won(saveWon(a))}</b>`;
+        return `<li class="rr sv ${Number(a.amt) ? '' : 'zero'}"><button type="button" class="txt svn" data-save="${esc(a.id)}" aria-label="${esc(a.name)}, ${esc(a.who || '')}"><span class="fc">${who}</span><b>${esc(a.name)}</b></button><span class="ramt usd2">${main}${low ? `<small>${low}</small>` : ''}</span></li>`;
+      }).join('') + '</ul>';
     } else h += `<button type="button" class="fold" id="saveNew"><span class="ft"><b>모아 둔 돈 적기</b><small class="soft">저축, 적금, 주식을 적어 두고 같이 봐요</small></span>${IC.go}</button>`;
   }
 
@@ -984,11 +989,13 @@ function draw() {
     const t0 = performance.now(), tail = e.dataset.tail || '';
     const step = now => {
       if (!e.isConnected) return;
-      const p = Math.min(1, (now - t0) / 600), v = from + (to - from) * (1 - Math.pow(1 - p, 3));
+      const p = Math.max(0, Math.min(1, (now - t0) / 600)), v = from + (to - from) * (1 - Math.pow(1 - p, 3));
       e.textContent = won(v) + tail;
       if (p < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
+    // 화면이 가려져 그림 차례가 멈춰도 끝 숫자는 맞게 남긴다
+    setTimeout(() => { if (e.isConnected && cnts[k] === to) e.textContent = won(to) + tail; }, 700);
   });
   $$('[data-h]').forEach(e => { requestAnimationFrame(() => { e.style.transform = `translateY(${100 - Number(e.dataset.h)}%)`; }); });
   $$('[data-w]').forEach(e => { requestAnimationFrame(() => { e.style.transform = `translateX(${Number(e.dataset.w) - 100}%)`; }); });

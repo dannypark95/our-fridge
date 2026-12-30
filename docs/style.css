@@ -138,7 +138,15 @@ li.past .txt b { opacity: var(--soft); }
 .rr .ramt.usd2 { display: flex; flex-direction: column; align-items: flex-end; }
 .rr .ramt.usd2 b { font-weight: 400; }
 .rr .ramt.usd2 small { font-size: 14px; }
-.say.tot { margin: 8px 4px 0; }
+.rr.svt { display: block; padding-top: 14px; padding-bottom: 10px; }
+.rr.svt strong { display: block; font-size: 27px; line-height: 1.25; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rr.svt small { display: block; font-size: 14px; }
+.rr.sv { min-height: 56px; }
+.txt.svn { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.svn .fc { flex: none; display: flex; }
+.svn .fc .face + .face { margin-left: -6px; }
+.rr.sv .ramt.usd2 b { font-weight: 600; }
+.rr.sv.zero .ramt, .rr.sv.zero .svn b { opacity: var(--soft); }
 ul.arrive li { animation: arrive .36s ease-out both; }
 ul.arrive li:nth-child(2) { animation-delay: .04s; }
 ul.arrive li:nth-child(3) { animation-delay: .08s; }
