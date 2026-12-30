@@ -8,11 +8,11 @@ const EMAIL = 'woorijip@example.com';
 const SITE = 'https://dannypark95.github.io/our-fridge/';
 const PW = 'woorijip.pw', SHOW = 'woorijip.show';
 // 위젯에 보일 것. Scriptable에서 이 스크립트를 실행하면 고를 수 있고, 이 아이폰에만 저장된다.
-// 위젯마다 다르게 하려면 위젯 편집의 Parameter 칸에 이름을 쉼표로 적는다(예: 돈, 적을것, 살것)
-const ITEMS = [['money', '월급 남은 돈', '돈'], ['due', '가계부 적을 것', '적을것'], ['shop', '살 것', '살것'], ['cal', '오늘 일정', '일정'], ['todo', '오늘 할 일', '할일'], ['eat', '빨리 먹을 것', '먹을것'], ['low', '떨어져 가는 생필품', '생필품'], ['lim', '복지카드 남은 돈', '복지카드'], ['car', '주차한 곳', '주차']];
+// 위젯마다 다르게 하려면 위젯 편집의 Parameter 칸에 이름을 쉼표로 적는다(예: 돈, 확인할것, 살것)
+const ITEMS = [['money', '월급 남은 돈', '돈'], ['due', '가계부 확인할 것', '확인할것'], ['shop', '살 것', '살것'], ['cal', '오늘 일정', '일정'], ['todo', '오늘 할 일', '할일'], ['eat', '빨리 먹을 것', '먹을것'], ['low', '떨어져 가는 생필품', '생필품'], ['lim', '복지카드 남은 돈', '복지카드'], ['car', '주차한 곳', '주차']];
 const BASE = ['money', 'due', 'shop', 'cal', 'eat', 'car'];
 function shown() {
-  const p = String(args.widgetParameter || '').replace(/\s/g, '');
+  const p = String(args.widgetParameter || '').replace(/\s/g, '').replace('적을것', '확인할것');
   if (p) { const a = ITEMS.filter(x => p.split(',').includes(x[2])).map(x => x[0]); if (a.length) return a; }
   try { if (Keychain.contains(SHOW)) { const a = JSON.parse(Keychain.get(SHOW)); if (Array.isArray(a)) return a; } } catch (e) {}
   return BASE;
@@ -23,7 +23,7 @@ const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.get
 const won = n => Math.round(n).toLocaleString('ko-KR') + '원';
 const short = n => { const a = Math.abs(n); return a >= 10000 ? Math.floor(a / 10000).toLocaleString('ko-KR') + '만 원' : won(a); };
 
-// 앱(docs/app.js)의 셈을 줄여 옮긴 것: 살 것, 가계부 적을 것, 월급 남은 돈, 오늘 일정, 빨리 먹을 것, 주차
+// 앱(docs/app.js)의 셈을 줄여 옮긴 것: 살 것, 가계부 확인할 것, 월급 남은 돈, 오늘 일정, 빨리 먹을 것, 주차
 function summary(rows, now) {
   const db = {};
   for (const r of rows) (db[r.kind] = db[r.kind] || []).push({ ...(r.data || {}), id: r.id });
@@ -65,7 +65,7 @@ function summary(rows, now) {
     const all = of('money').filter(m => m.pot === x.id && String(m.date || '').slice(0, 4) === t.slice(0, 4));
     return { name: x.name, left: Number(x.limit) - sum(all.filter(m => m.type !== 'in')) + sum(all.filter(m => m.type === 'in')) };
   });
-  return { pot, due, shop, eat, cal, todo, low, lim, car: car && car.place ? [car.place, car.spot].filter(Boolean).join(' ') : '' };
+  return { pot, due, shop, eat, cal, todo, low, lim, car: car && car.place ? (car.out ? '나가 있음' : [car.place, car.spot].filter(Boolean).join(' ')) : '' };
 }
 
 async function ask() {
@@ -135,7 +135,7 @@ function build(s, err) {
   const on = shown(), has = k => on.includes(k);
   const some = a => a[0] + (a.length > 1 ? ' 외 ' + (a.length - 1) : '');
   const cells = [];
-  if (has('due') && s.due.length) cells.push(['가계부 적을 것 ' + s.due.length + '개', some(s.due.map(x => x.name)), true]);
+  if (has('due') && s.due.length) cells.push(['가계부 확인할 것 ' + s.due.length + '개', some(s.due.map(x => x.name)), true]);
   if (has('cal') && s.cal.length) cells.push(['오늘 일정', some(s.cal.map(x => (x.time ? x.time + ' ' : '') + x.title))]);
   if (has('todo') && s.todo.length) cells.push(['오늘 할 일 ' + s.todo.length + '개', some(s.todo.map(x => x.title))]);
   if (has('shop') && s.shop.length) cells.push(['살 것 ' + s.shop.length + '개', some(s.shop.map(x => x.name))]);

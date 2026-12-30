@@ -48,7 +48,7 @@ async function morning(): Promise<Msg | null> {
     const skipped = Array.isArray(d.data.skip) && d.data.skip.includes(ym);
     return ym + "-" + String(day).padStart(2, "0") === today && !paid.has(d.id) && !skipped;
   });
-  if (rules.length) parts.push("가계부에 적을 것 " + list(rules.map((d) => String(d.data.name))));
+  if (rules.length) parts.push("가계부에서 확인할 것 " + list(rules.map((d) => String(d.data.name))));
 
   // 약정·구독이 끝나는 날: 매일 조르지 않게 30일 전, 7일 전, 하루 전, 그날에만 알린다
   const t0 = Date.parse(today + "T00:00:00Z");

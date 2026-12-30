@@ -471,17 +471,17 @@ function payRule(r, ym, ev) {
   const type = r.type === 'in' ? 'in' : 'out';
   // 달러 카드는 달러로 적으면 원화로 바꿔 넣는다. 한 번 달러로 적은 줄은 다음에도 달러로 열린다
   const isUsd = r.cur === 'usd' || (r.cur !== 'krw' && /달러/.test(r.memo || ''));
-  sheet(`<h2>${esc(r.name)} 적기</h2>
+  sheet(`<h2>${esc(r.name)} 확인</h2>
     ${field('금액', 'amt', isUsd ? '' : r.amt || '', 'inputmode="numeric" required')}
     ${fxPart(isUsd)}
     ${field(type === 'in' ? '들어온 날' : '나간 날', 'date', ruleDate(r, ym), 'type="date" required')}
-    <div class="acts"><button class="main mag">적기</button><button type="button" data-act="skip">이번 달은 없음</button></div>`, ev, {
+    <div class="acts"><button class="main mag">확인</button><button type="button" data-act="skip">이번 달은 없음</button></div>`, ev, {
     msg: '',
     skip: () => { undoable(`${r.name}, ${ym[1] + 1}월은 건너뛰었어요`, () => { put('rule', { ...r, skip: [...(Array.isArray(r.skip) ? r.skip : []), ymKey(ym)].slice(-24) }); }); },
     save: v => {
       const f = fxAmt(v, num(v.amt)), amt = f.amt, date = okDate(v.date) || ruleDate(r, ym);
       if (!amt) { toast(v.cur === 'usd' ? '달러 금액과 환율을 적어 주세요' : '금액을 적어 주세요'); return false; }
-      undoable(`${r.name} ${type === 'in' ? '+' : ''}${won(amt)} 적었어요`, () => {
+      undoable(`${r.name} ${type === 'in' ? '+' : ''}${won(amt)} 확인했어요`, () => {
         const c = v.cur === 'usd' ? 'usd' : 'krw';
         if ((r.cur || '') !== c && (c === 'usd' || r.cur)) put('rule', { ...r, cur: c });
         put('money', { id: crypto.randomUUID(), type, amt, ...(f.usd ? { usd: f.usd, rate: f.rate } : {}), memo: r.name, cat: type === 'in' ? '' : guessCat(r.name), date, pot: r.pot || '', who: me(), rule: r.id, for: ymKey(ym), at: Date.now() });
@@ -489,7 +489,7 @@ function payRule(r, ym, ev) {
         const sp = budPot(), sa = type !== 'in' && r.save ? saves().find(x => x.id === r.save) : null, add = sa ? (sa.cur === 'usd' ? Number(f.usd) || 0 : amt) : 0;
         if (add) put('pot', { ...sp, saves: saves().map(x => x.id === sa.id ? { ...x, prev: Number(x.amt) || 0, amt: (Number(x.amt) || 0) + add, at: Date.now() } : x) });
         const t = today(), rest = db.rule.filter(x => !ruleDone(x, ym) && ruleDate(x, ym) <= t).length, all = db.rule.every(x => ruleDone(x, ym));
-        return `${r.name} ${type === 'in' ? '+' : ''}${won(amt)} 적었어요` + (add ? ` · ${sa.name}에 더했어요` : '') + (all ? ' · 이번 달 다 적었어요' : rest ? ` · ${rest}개 남음` : ' · 지금 적을 것 끝');
+        return `${r.name} ${type === 'in' ? '+' : ''}${won(amt)} 확인했어요` + (add ? ` · ${sa.name}에 더했어요` : '') + (all ? ' · 이번 달 다 확인했어요' : rest ? ` · ${rest}개 남음` : ' · 지금 확인할 것 끝');
       });
     },
     close: () => {}
@@ -509,7 +509,7 @@ function ruleGrp(r) {
   return '고정비';
 }
 function ruleRow(r, ym, tag) {
-  const act = ruleDone(r, ym) ? '<span class="soft">적음</span>' : `<button type="button" class="link" data-pay="${esc(r.id)}" data-ym="${ym[0]}-${ym[1]}">적기</button>`;
+  const act = ruleDone(r, ym) ? '<span class="soft">확인함</span>' : `<button type="button" class="link" data-pay="${esc(r.id)}" data-ym="${ym[0]}-${ym[1]}">확인</button>`;
   const day = Math.min(Math.max(1, Number(r.day) || 1), 31), rd = parse(ruleDate(r, ym));
   const moved = rd.getDate() !== Math.min(day, new Date(ym[0], ym[1] + 1, 0).getDate()) ? `이번에는 ${rd.getDate()}일(${[...WD][rd.getDay()]})` : '';
   const sub = [tag ? (r.type === 'in' ? '들어오는 날' : '나가는 날') : `매달 ${day}일`, Number(r.amt) ? (r.type === 'in' ? '+' : '') + won(r.amt) : '달마다 다름', tag ? '' : r.who, tag ? '' : r.memo, moved].map(x => esc(x || '')).filter(Boolean).join(' · ');
@@ -715,7 +715,7 @@ function rMoney() {
     let hint = '';
     if (m.isNow && ru && !ruleDone(ru, nowYm)) {
       const g = m.gap(ruleDate(ru, nowYm));
-      hint = g > 0 ? `${esc(ru.name)}까지 ${g}일` : g === 0 ? `오늘 ${esc(ru.name)} 들어오는 날` : pin ? '' : `${esc(ru.name)} 아직 안 적었어요`;
+      hint = g > 0 ? `${esc(ru.name)}까지 ${g}일` : g === 0 ? `오늘 ${esc(ru.name)} 들어오는 날` : pin ? '' : `${esc(ru.name)} 아직 확인 안 했어요`;
     }
     const big = have ? (left < 0 ? won(-left) + ' 모자람' : won(left) + ' 남음') : won(pout) + ' 씀';
     const daily = v => m.isNow && v > 0 ? ` · 하루 ${won(Math.floor(v / m.days / 1000) * 1000)}꼴` : '';
@@ -729,7 +729,7 @@ function rMoney() {
   let h = heroes.join('') + (lims.length ? `<div class="tiles">${lims.join('')}</div>` : '');
 
   if (db.rule.length) {
-    // 날짜가 된 것만 "적을 것"으로 먼저 보이고, 전체(묶음별)는 접어 둔다. 열네 줄이 늘 펼쳐져 있으면 분석과 내역이 멀어진다
+    // 날짜가 된 것만 "확인할 것"으로 먼저 보이고, 전체(묶음별)는 접어 둔다. 열네 줄이 늘 펼쳐져 있으면 분석과 내역이 멀어진다
     const t = today(), rows = db.rule.map(r => ({ r, d: ruleDate(r, st.mm), paid: rulePaid(r, st.mm), skip: ruleSkip(r, st.mm) }));
     const byDate = (x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : 0, ymAttr = `data-ym="${st.mm[0]}-${st.mm[1]}"`;
     const one = ({ r, d, paid, skip }, flat) => {
@@ -738,29 +738,29 @@ function rMoney() {
       const sub = [r.who === '같이' || (r.name || '').includes(r.who) ? '' : r.who, r.memo === ruleGrp(r) ? '' : r.memo, ed ? `${String(ed.getFullYear()).slice(2)}년 ${ed.getMonth() + 1}월까지` : ''].filter(Boolean).map(esc).join(' · ');
       const amt = paid ? paid.amt : Number(r.amt) || 0, sign = r.type === 'in' ? '+' : '';
       const right = paid
-        ? `<span class="ramt ${sign ? 'plus' : ''}">${sign}${won(amt)}</span><span class="rok" aria-label="적음">${IC_OK}</span>`
+        ? `<span class="ramt ${sign ? 'plus' : ''}">${sign}${won(amt)}</span><span class="rok" aria-label="확인함">${IC_OK}</span>`
         : skip ? `<button type="button" class="link off" data-unskip="${esc(r.id)}" ${ymAttr}>이번 달 없음</button>`
-        : `${amt ? `<span class="ramt soft">${sign}${won(amt)}</span>` : ''}<button type="button" class="link" data-pay="${esc(r.id)}" ${ymAttr}>적기</button>`;
-      // "적을 것"은 할 일처럼 보인다: 왼쪽 체크 칸, 이름, 며칠 지났는지. 칸이나 줄을 누르면 금액 적는 창이 뜬다
+        : `${amt ? `<span class="ramt soft">${sign}${won(amt)}</span>` : ''}<button type="button" class="link" data-pay="${esc(r.id)}" ${ymAttr}>확인</button>`;
+      // "확인할 것"(처음 이름은 "적을 것". 워딩이 어색하다는 사용자 의견으로 2026-12-30에 바꿈)은 할 일처럼 보인다: 왼쪽 체크 칸, 이름, 며칠 지났는지. 칸이나 줄을 누르면 금액 적는 창이 뜬다
       if (flat) {
         const late = Math.round((parse(t) - parse(d)) / 864e5);
         const info = [`${parse(d).getDate()}일`, late > 0 ? `${late}일 지남` : '오늘', r.who === '같이' ? '' : r.who].filter(Boolean).map(esc).join(' · ');
-        return `<li class="rr do"><button type="button" class="chk" data-pay="${esc(r.id)}" ${ymAttr} aria-label="${esc(r.name)} 적기"></button><button type="button" class="txt" data-pay="${esc(r.id)}" ${ymAttr}><b>${esc(r.name)}</b><small class="soft">${info}</small></button>${amt ? `<span class="ramt soft">${sign}${won(amt)}</span>` : ''}</li>`;
+        return `<li class="rr do"><button type="button" class="chk" data-pay="${esc(r.id)}" ${ymAttr} aria-label="${esc(r.name)} 확인"></button><button type="button" class="txt" data-pay="${esc(r.id)}" ${ymAttr}><b>${esc(r.name)}</b><small class="soft">${info}</small></button>${amt ? `<span class="ramt soft">${sign}${won(amt)}</span>` : ''}</li>`;
       }
       return `<li class="rr ${paid || skip ? 'paid' : ''}"><span class="rd ${!flat && !paid && !skip && d <= t ? 'red' : ''}">${parse(d).getDate()}일</span><button type="button" class="txt" data-rule="${esc(r.id)}"><b>${esc(r.name)}</b><small class="soft">${sub}</small></button>${right}</li>`;
     };
-    // 지난달은 그 달에 적은 것이 하나라도 있을 때만 챙긴다. 앱을 쓰기 전의 달까지 "적을 것"으로 조르지 않는다
+    // 지난달은 그 달에 적은 것이 하나라도 있을 때만 챙긴다. 앱을 쓰기 전의 달까지 "확인할 것"으로 조르지 않는다
     const live = isNow || cur.length > 0;
     const todo = live ? rows.filter(x => !x.paid && !x.skip && x.d <= t).sort(byDate) : [];
     const next = rows.filter(x => !x.paid && !x.skip && x.d > t).sort(byDate)[0];
     const ends = isNow ? ruleEnds() : [];
     if (ends.length) h += `<h2 class="rh">곧 끝나는 것<small class="soft">다시 약정하거나 바꿀 때</small></h2><ul class="rules">${ends.map(({ r, d }) => `<li class="rr"><span class="rd ${d <= 7 ? 'red' : ''}">${d >= 0 ? 'D-' + d : '지남'}</span><button type="button" class="txt" data-rule="${esc(r.id)}"><b>${esc(r.name)}</b><small class="soft">${esc(nice(r.end))}에 ${d < 0 ? '끝났어요' : '끝나요'}</small></button></li>`).join('')}</ul>`;
-    if (todo.length) h += `<h2 class="rh">적을 것<small class="soft">${todo.length}개</small></h2><ul class="rules">${todo.map(x => one(x, true)).join('')}</ul>`;
+    if (todo.length) h += `<h2 class="rh">확인할 것<small class="soft">${todo.length}개</small></h2><ul class="rules">${todo.map(x => one(x, true)).join('')}</ul>`;
     const done = rows.filter(x => x.paid || x.skip).length;
     const allDone = done === rows.length;
     // 방금 마지막 줄을 적어 다 끝난 그 한 번만 체크가 그려진다
     const drawNow = st.ruleDone === false && allDone; st.ruleDone = allDone;
-    const note = allDone ? '이번 달 다 적었어요' : [`${rows.length}개 중 ${done}개 끝`, next ? `다음은 ${parse(next.d).getDate()}일 ${esc(next.r.name)}` : ''].filter(Boolean).join(' · ');
+    const note = allDone ? '이번 달 다 확인했어요' : [`${rows.length}개 중 ${done}개 끝`, next ? `다음은 ${parse(next.d).getDate()}일 ${esc(next.r.name)}` : ''].filter(Boolean).join(' · ');
     h += `<button type="button" class="fold ${st.allRules ? 'on' : ''}" id="ruleAll" aria-expanded="${!!st.allRules}">${allDone ? `<span class="okc ${drawNow ? 'draw' : ''}">${IC_OK}</span>` : ''}<span class="ft"><b>매달 정해진 것</b><small class="soft">${note}</small></span>${IC.go}</button>`;
     if (st.allRules) h += '<ul class="rules">' + RULE_GRPS.map(g => {
       const a = rows.filter(x => ruleGrp(x.r) === g).sort(byDate);
@@ -839,7 +839,7 @@ function rMoney() {
     if (ws.length > 1) h += '<p class="who">' + ws.map(([w, v]) => `${esc(w)} <b>${won(v)}</b>`).join(' · ') + '</p>';
     h += '</div>';
   }
-  if (cur.length) h += '<h2>적은 것</h2>';
+  if (cur.length) h += '<h2>내역</h2>';
   $('#dash').innerHTML = loaded ? h : '';
 
 
@@ -848,7 +848,7 @@ function rMoney() {
     const d = parse(x.date);
     const sub = [`${d.getMonth() + 1}월 ${d.getDate()}일`, x.usd ? usd(x.usd) : '', x.type === 'in' ? '수입' : x.cat, pots[x.pot], x.who].filter(Boolean).map(esc).join(' · ');
     return `<li data-id="${esc(x.id)}"><button type="button" class="txt" data-do="edit"><b>${esc(x.memo || x.cat || '수입')}</b><small class="soft">${sub}</small></button><span class="qty ${x.type === 'in' ? 'plus' : ''}">${x.type === 'in' ? '+' : ''}${won(x.amt)}</span></li>`;
-  }).join('') || empty('이번 달에 적은 게 없어요', 'money');
+  }).join('') || empty('이번 달 내역이 없어요', 'money');
 }
 
 function moneySheet(it, ev) {
@@ -1169,7 +1169,8 @@ function rHome() {
   const tile = (attr, ic, head, big, sub, red) => `<button type="button" class="tile" ${attr}><span class="h">${ic}<span>${esc(head)}</span></span><strong class="${red ? 'red' : ''}">${esc(big)}</strong><small class="soft">${esc(sub || '')}</small></button>`;
 
   const car = db.car[0];
-if (car && car.place) tiles.push(tile('data-car', IC.car, '주차', [car.place, car.spot].filter(Boolean).join(' '), [car.who, carWhen(car.at)].filter(Boolean).join(' · ')));
+// 차를 가지고 나가 있으면 지난 주차 자리를 보여 주지 않는다(운전 중인데 "집 B2"가 떠 있으면 헷갈린다는 사용자 의견)
+  if (car && car.place) tiles.push(tile('data-car', IC.car, '주차', car.out ? '나가 있음' : [car.place, car.spot].filter(Boolean).join(' '), [car.who, carWhen(car.at)].filter(Boolean).join(' · ')));
 
   const byTime = (a, b) => String(a.time || '').localeCompare(String(b.time || ''));
   const ev = db.cal.filter(x => x.date === t && !calPast(x)).sort(byTime);
@@ -1192,7 +1193,7 @@ if (car && car.place) tiles.push(tile('data-car', IC.car, '주차', [car.place, 
     }).join('');
     const todoMoney = due.length ? `<span class="more soft">${due.slice(0, 3).map(r => esc(r.name)).join(', ')}${due.length > 3 ? ' 등' : ''}</span>` : '';
     const endLine = ruleEnds().slice(0, 2).map(({ r, d }) => `<span class="more ${d <= 7 ? 'red' : ''}">${esc(r.name)} ${endText(d)}</span>`).join('');
-    money = block('money', due.length ? `가계부 적을 것 ${due.length}개` : `이번 달 ${won(spent)} 씀`, pots + todoMoney + endLine);
+    money = block('money', due.length ? `가계부 확인할 것 ${due.length}개` : `이번 달 ${won(spent)} 씀`, pots + todoMoney + endLine);
   }
   if (money) out.push(money);
 
@@ -1783,8 +1784,9 @@ function carSheet(ev) {
     ${field('자리, 없으면 비워 두기', 'spot', rest0, 'maxlength="26" placeholder="14번, 기둥 C"')}
     ${pick('geo', [['', '글자만'], ['1', '지도 위치도 저장']], '')}
     ${maps}
-    <div class="acts"><button class="main mag">저장</button><button type="button" data-act="close">닫기</button></div>`, ev, {
+    <div class="acts"><button class="main mag">저장</button>${c.place && !c.out ? '<button type="button" data-act="out">차 가지고 나감</button>' : '<button type="button" data-act="close">닫기</button>'}</div>`, ev, {
     msg: '',
+    out: () => { put('car', { ...c, out: true, who: me(), at: Date.now(), lat: '', lng: '' }); toast('차 가지고 나간 것으로 바꿨어요'); },
     save: v => {
       const place = (v.pl || String(v.name || '').trim()).slice(0, 30);
       if (!place) { toast('어디에 댔는지 골라 주세요'); return false; }
@@ -1935,7 +1937,7 @@ function wire() {
       const r = db.rule.find(x => x.id === b.dataset.unskip), k = ymKey(b.dataset.ym.split('-').map(Number));
       if (!r) return;
       put('rule', { ...r, skip: (r.skip || []).filter(x => x !== k) });
-      return toast(`${r.name}, 다시 적을 것으로 돌렸어요`);
+      return toast(`${r.name}, 다시 확인할 것으로 돌렸어요`);
     }
     if (q('#ruleAll')) {
       st.allRules = !st.allRules; haptic(); render();
