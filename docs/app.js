@@ -577,13 +577,15 @@ function ruleSheet(r, ev) {
     ${field('이름', 'name', r.name, 'required placeholder="내 신용카드, 휴대폰 요금, 구독" list="ruleNames"')}<datalist id="ruleNames">${RULE_NAMES.map(n => `<option value="${n}">`).join('')}</datalist>
     <div class="two">${field('금액', 'amt', r.amt || '', 'inputmode="numeric" placeholder="달마다 다르면 비워 두기"')}${field('매달 며칠', 'day', r.day, 'inputmode="numeric" required')}</div>
     ${pick('type', [['out', '나가는 돈'], ['in', '들어오는 돈']], r.type === 'in' ? 'in' : 'out')}
-    ${db.pot.length ? pick('pot', db.pot.map(p => [p.id, p.name]), r.pot) : ''}
-    ${pick('grp', [['', '묶음 알아서'], ...RULE_GRPS.filter(g => g !== '들어오는 돈').map(g => [g, g])], RULE_GRPS.includes(r.grp) ? r.grp : '')}
     ${whoPick(r.who)}
-    ${saves().length ? '<small class="soft hint">적금처럼 모으는 돈이면, 적을 때 모아 둔 돈에 더해요</small>' + pick('save', [['', '안 더함'], ...saves().map(a => [a.id, a.name])], saves().some(a => a.id === r.save) ? r.save : '') : ''}
     ${field('메모', 'memo', r.memo || '', 'maxlength="30" placeholder="자동이체, 달러 카드"')}
+    <details class="opt" ${isNew ? '' : 'open'}><summary>더 자세히<small class="soft">통장, 묶음, 끝나는 날</small></summary>
+    ${db.pot.length ? '<small class="soft hint">어느 통장·카드에서</small>' + pick('pot', db.pot.map(p => [p.id, p.name]), r.pot) : ''}
+    <small class="soft hint gap">묶음</small>${pick('grp', [['', '알아서'], ...RULE_GRPS.filter(g => g !== '들어오는 돈').map(g => [g, g])], RULE_GRPS.includes(r.grp) ? r.grp : '')}
+    ${saves().length ? '<small class="soft hint gap">적금이면, 적을 때 모아 둔 돈에 더하기</small>' + pick('save', [['', '안 더함'], ...saves().map(a => [a.id, a.name])], saves().some(a => a.id === r.save) ? r.save : '') : ''}
     ${field('약정·구독이 끝나는 날', 'end', okDate(r.end) || '', 'type="date"')}
     <div class="quick"><button type="button" data-days="">끝나는 날 없음</button><button type="button" data-days="365">1년 뒤</button><button type="button" data-days="730">2년 뒤</button></div>
+    </details>
     ${hist.length ? `<div class="hist"><b>지난 기록</b>${hist.map(x => `<span class="row"><span>${parse(x.date).getFullYear() === new Date().getFullYear() ? '' : parse(x.date).getFullYear() + '년 '}${parse(x.date).getMonth() + 1}월</span><span>${won(x.amt)}</span></span>`).join('')}${hist.length > 1 ? `<span class="row soft"><span>평균</span><span>${won(sum(hist) / hist.length)}</span></span>` : ''}</div>` : ''}
     <div class="acts"><button class="main mag">저장</button>${isNew ? '<button type="button" data-act="close">닫기</button>' : '<button type="button" class="del" data-act="del">지우기</button>'}</div>`, ev, {
     msg: isNew ? '추가했어요' : '저장했어요',
@@ -732,7 +734,8 @@ function rMoney() {
     const byDate = (x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : 0, ymAttr = `data-ym="${st.mm[0]}-${st.mm[1]}"`;
     const one = ({ r, d, paid, skip }, flat) => {
       const ed = okDate(r.end) ? parse(r.end) : null;
-      const sub = [r.who === '같이' ? '' : r.who, r.memo, ed ? `${String(ed.getFullYear()).slice(2)}년 ${ed.getMonth() + 1}월까지` : ''].filter(Boolean).map(esc).join(' · ');
+      // 이름이나 묶음 제목에 이미 있는 말(예은 용돈의 "예은", 구독 묶음의 "구독")은 되풀이하지 않는다
+      const sub = [r.who === '같이' || (r.name || '').includes(r.who) ? '' : r.who, r.memo === ruleGrp(r) ? '' : r.memo, ed ? `${String(ed.getFullYear()).slice(2)}년 ${ed.getMonth() + 1}월까지` : ''].filter(Boolean).map(esc).join(' · ');
       const amt = paid ? paid.amt : Number(r.amt) || 0, sign = r.type === 'in' ? '+' : '';
       const right = paid
         ? `<span class="ramt ${sign ? 'plus' : ''}">${sign}${won(amt)}</span><span class="rok" aria-label="적음">${IC_OK}</span>`
@@ -761,7 +764,9 @@ function rMoney() {
     h += `<button type="button" class="fold ${st.allRules ? 'on' : ''}" id="ruleAll" aria-expanded="${!!st.allRules}">${allDone ? `<span class="okc ${drawNow ? 'draw' : ''}">${IC_OK}</span>` : ''}<span class="ft"><b>매달 정해진 것</b><small class="soft">${note}</small></span>${IC.go}</button>`;
     if (st.allRules) h += '<ul class="rules">' + RULE_GRPS.map(g => {
       const a = rows.filter(x => ruleGrp(x.r) === g).sort(byDate);
-      return a.length ? `<li class="head">${g}</li>` + a.map(x => one(x)).join('') : '';
+      // 묶음 제목 옆에 그 묶음의 한 달 합계(적은 것은 실제 금액, 건너뛴 달은 빼고)
+      const tot = sum(a.filter(x => !x.skip).map(x => ({ amt: x.paid ? x.paid.amt : Number(x.r.amt) || 0 })));
+      return a.length ? `<li class="head hd2"><span>${g}</span>${tot ? `<span class="hs">${g === '들어오는 돈' ? '+' : ''}${won(tot)}</span>` : ''}</li>` + a.map(x => one(x)).join('') : '';
     }).join('') + '</ul><button type="button" class="link also newRule">매달 정해진 것 추가</button>';
   }
 
