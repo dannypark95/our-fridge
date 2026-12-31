@@ -34,7 +34,9 @@ async function morning(): Promise<Msg | null> {
   const eat = of("stock").filter((d) => /^\d{4}-\d\d-\d\d$/.test(String(d.data.exp || "")) && String(d.data.exp) <= tomorrow);
   if (eat.length) parts.push("빨리 먹을 것 " + list(eat.map((d) => String(d.data.name))));
 
-  const ev = of("cal").filter((d) => d.data.date === today);
+  // 해마다 돌아오는 일정(생일, 기념일)은 같은 달·날이면 넣는다. app.js의 yearly와 같은 규칙
+  const yearly = (x: Record<string, unknown>) => /^\d{4}-\d\d-\d\d$/.test(String(x.date || "")) && (x.rep === "year" || (x.rep !== "once" && /생일|생신|기념일/.test(String(x.title || ""))));
+  const ev = of("cal").filter((d) => d.data.date === today || (yearly(d.data) && String(d.data.date) < today && String(d.data.date).slice(5) === today.slice(5)));
   if (ev.length) parts.push("오늘 일정 " + list(ev.map((d) => String(d.data.title))));
 
   const todo = of("todo").filter((d) => !d.data.done && d.data.due && String(d.data.due) <= today);

@@ -271,10 +271,33 @@ function calPast(x) {
   const n = new Date();
   return n.getHours() * 60 + n.getMinutes() >= Number(x.time.slice(0, 2)) * 60 + Number(x.time.slice(3)) + 60;
 }
+// 해마다 돌아오는 일정(생일, 기념일). 따로 고르지 않아도 제목에 생일·기념일이 있으면 해마다로 본다. 처음 날짜 뒤로 매년 같은 날에 뜬다
+function yearly(x) { return okDate(x.date) && (x.rep === 'year' || (x.rep !== 'once' && /생일|생신|기념일/.test(x.title || ''))); }
+function calOn(d) { return db.cal.filter(x => x.date === d || (yearly(x) && x.date < d && x.date.slice(5) === d.slice(5))).map(x => x.date === d ? x : { ...x, date: d, since: x.date }); }
+// 그날(from)부터 가장 가까운 날로 옮긴 일정
+function calNext(x, from) {
+  if (!yearly(x) || x.date >= from) return x;
+  const y = Number(from.slice(0, 4)), d = y + x.date.slice(4);
+  return { ...x, date: d < from ? (y + 1) + x.date.slice(4) : d, since: x.date };
+}
+// 일정 옆 그림: 제목의 낱말로 고른다. 직접 그린 것이고 이모지는 쓰지 않는다
+const EV_PICS = {
+  cake: '<path d="M5 20v-7h14v7z" fill="#ffe1e6"/><path d="M5 16c2 1.6 3-1.2 4.700 0s2.600 1.400 4.600 0 2.700-1.400 4.700 0M12 13V9.500M3.500 20h17"/><path d="M12 5.200c1 1 1 2 0 2.700-1-.7-1-1.700 0-2.700z" fill="#ffd166"/>',
+  heart: '<path d="M12 19.500C6 15.500 4 12.400 4 9.600A4 4 0 0 1 12 8a4 4 0 0 1 8 1.600c0 2.800-2 5.900-8 9.900z" fill="#ffe1e6"/>',
+  hosp: '<rect x="4.500" y="5" width="15" height="15" rx="3" fill="#e3f4ea"/><path d="M12 9v7M8.500 12.500h7"/>',
+  church: '<path d="M8 20v-8.500l4-4 4 4V20z" fill="#eee8fb"/><path d="M12 2.800v4.700M10.300 4.500h3.400M8 13l-3.500 2v5M16 13l3.500 2v5M3.500 20h17M10.800 20v-3a1.200 1.200 0 0 1 2.400 0v3"/>',
+  plane: '<path d="M3.500 13.200 20 5.500l-4.200 13-3.600-5.200z" fill="#e3effc"/><path d="M12.200 13.300 20 5.500"/>',
+  gym: '<rect x="3.500" y="8.500" width="3.200" height="7" rx="1.200" fill="#e3effc"/><rect x="17.300" y="8.500" width="3.200" height="7" rx="1.200" fill="#e3effc"/><path d="M6.700 12h10.600"/>',
+  work: '<rect x="4" y="8" width="16" height="11" rx="2.500" fill="#f1e7d8"/><path d="M9 8V6.500A1.500 1.500 0 0 1 10.500 5h3A1.500 1.500 0 0 1 15 6.500V8M4 13h16"/>',
+  meal: '<path d="M4 12h16a8 8 0 0 1-16 0z" fill="#fff0d6"/><path d="M9 20h6M8.500 9c0-1.200 1-1.300 1-2.500M12.500 9c0-1.200 1-1.300 1-2.500M16.500 9c0-1.200 1-1.300 1-2.500"/>',
+  etc: '<circle cx="12" cy="12" r="7.500" fill="#f1e7d8"/><path d="M12 8v4.200l2.600 1.600"/>'
+};
+const EV_WORDS = [['cake', /생일|생신|돌잔치/], ['heart', /결혼|웨딩|기념일|데이트/], ['hosp', /병원|진료|검진|치과|안과|라식|난임|산부인과|주사|접종|약국|수술/], ['church', /예배|교회|성당|미사|기도|수련회|성경/], ['plane', /여행|비행|공항|출장|휴가|출국|귀국/], ['gym', /운동|헬스|필라테스|요가|러닝|수영|등산|골프|테니스/], ['work', /회사|회의|출근|면접|미팅|야근|워크숍/], ['meal', /식사|저녁|점심|아침|브런치|밥|약속|모임|회식|파티|집들이/]];
+function evPic(title) { const k = EV_WORDS.find(([, re]) => re.test(title || '')); return `<svg class="pic" viewBox="0 0 24 24" aria-hidden="true">${EV_PICS[k ? k[0] : 'etc'].replace(/(\.\d)00/g, '$1')}</svg>`; }
 function calRow(x, withDate) {
   const past = calPast(x);
-  const sub = [past ? '지남' : '', withDate ? nice(x.date) : '', niceTime(x.time), x.place, x.who, x.memo].filter(Boolean).map(esc).join(' · ');
-  return `<li data-id="${esc(x.id)}" class="${past ? 'past' : ''}"><button type="button" class="txt" data-do="edit"><b>${esc(x.title)}</b><small class="soft">${sub}</small></button>${x.who === '같이' ? db.fam.map(f => face(f.face, 26)).join('') : faceOf(x.who, 30)}</li>`;
+  const sub = [past ? '지남' : '', withDate ? nice(x.date) : '', niceTime(x.time), x.place, x.who, x.memo, yearly(x) ? '해마다' : ''].filter(Boolean).map(esc).join(' · ');
+  return `<li data-id="${esc(x.id)}" class="${past ? 'past' : ''}">${evPic(x.title)}<button type="button" class="txt" data-do="edit"><b>${esc(x.title)}</b><small class="soft">${sub}</small></button>${x.who === '같이' ? db.fam.map(f => face(f.face, 26)).join('') : faceOf(x.who, 30)}</li>`;
 }
 
 function rCal() {
@@ -291,14 +314,14 @@ function rCal() {
   $('#dayTitle').textContent = st.day === t ? '오늘' : nice(st.day);
 
   const byTime = (a, b) => String(a.time || '').localeCompare(String(b.time || ''));
-  const ev = db.cal.filter(x => x.date === st.day).sort(byTime).map(x => calRow(x, false));
+  const ev = calOn(st.day).sort(byTime).map(x => calRow(x, false));
   const ex = db.stock.filter(x => x.exp === st.day).map(x => `<li><span class="txt"><b>${esc(x.name)}</b><small class="red">유통기한</small></span></li>`);
   const sd = parse(st.day), sym = [sd.getFullYear(), sd.getMonth()];
   const ru = db.rule.filter(r => ruleDate(r, sym) === st.day).map(r => ruleRow(r, sym, 'li'));
   $('#l-cal').innerHTML = loaded ? ev.concat(ru, ex).join('') : '';
   $('#l-caltodo').innerHTML = db.todo.filter(x => x.due === st.day).sort((a, b) => !!a.done - !!b.done).map(todoRow).join('');
 
-  const next = db.cal.filter(x => okDate(x.date) && x.date > t && x.date !== st.day)
+  const next = db.cal.map(x => calNext(x, t)).filter(x => okDate(x.date) && x.date > t && x.date !== st.day)
     .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : byTime(a, b)).slice(0, 5);
   $('#nextTitle').hidden = !next.length;
   $('#l-next').innerHTML = next.map(x => calRow(x, true)).join('');
@@ -310,7 +333,7 @@ function title() {
   const u = urgent().length;
   const open = db.todo.filter(x => !x.done);
   $('#n-house').textContent = left || '';
-  $('#n-plan').textContent = (db.cal.filter(x => x.date === today() && !calPast(x)).length + open.filter(x => okDate(x.due) && x.due <= today()).length) || '';
+  $('#n-plan').textContent = (calOn(today()).filter(x => !calPast(x)).length + open.filter(x => okDate(x.due) && x.due <= today()).length) || '';
   if (!loaded) return '우리집';
   switch (st.tab) {
     case 'home': return nice(today());
@@ -1136,7 +1159,8 @@ function todoSheet(it, ev) {
 function dayMarks() {
   const now = new Date(), yms = [st.ym, [now.getFullYear(), now.getMonth()], [now.getFullYear(), now.getMonth() + 1]];
   const rules = db.rule.flatMap(r => yms.map(ym => ruleDate(r, [new Date(ym[0], ym[1], 1).getFullYear(), new Date(ym[0], ym[1], 1).getMonth()])));
-  const marks = new Set(db.cal.map(x => x.date).concat(db.stock.map(x => x.exp), db.todo.filter(x => !x.done).map(x => x.due), rules).filter(okDate));
+  const yrs = [...new Set([st.ym[0], now.getFullYear(), now.getFullYear() + 1])];
+  const marks = new Set(db.cal.flatMap(x => yearly(x) ? [x.date, ...yrs.map(y => y + x.date.slice(4)).filter(d => d > x.date)] : [x.date]).concat(db.stock.map(x => x.exp), db.todo.filter(x => !x.done).map(x => x.due), rules).filter(okDate));
   marks.pay = new Set(db.rule.filter(r => r.type === 'in').flatMap(r => yms.map(ym => ruleDate(r, [new Date(ym[0], ym[1], 1).getFullYear(), new Date(ym[0], ym[1], 1).getMonth()]))));
   return marks;
 }
@@ -1180,8 +1204,8 @@ function rHome() {
   if (car && car.place) tiles.push(tile('data-car', IC.car, '주차', car.out ? '나가 있음' : [car.place, car.spot].filter(Boolean).join(' '), [car.who, carWhen(car.at)].filter(Boolean).join(' · ')));
 
   const byTime = (a, b) => String(a.time || '').localeCompare(String(b.time || ''));
-  const ev = db.cal.filter(x => x.date === t && !calPast(x)).sort(byTime);
-  const nx = db.cal.filter(x => okDate(x.date) && x.date > t).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : byTime(a, b))[0];
+  const ev = calOn(t).filter(x => !calPast(x)).sort(byTime);
+  const nx = db.cal.map(x => calNext(x, t)).filter(x => okDate(x.date) && x.date > t).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : byTime(a, b))[0];
   if (ev.length) out.push(block('cal', `오늘 일정 ${ev.length}개`, ev.map(x => line(x.title, [niceTime(x.time), x.place].filter(Boolean).join(' · '))).join('')));
   else if (nx) out.push(block('cal', '다가오는 일정', line(nx.title, nice(nx.date))));
 
@@ -1404,6 +1428,8 @@ function calSheet(it, ev) {
   sheet(`<h2>${isNew ? '일정 추가' : esc(it.title)}</h2>
     ${field('일정', 'title', it.title, 'required enterkeyhint="done"')}
     <div class="two">${field('날짜', 'date', okDate(it.date), 'type="date" required')}${field('시간', 'time', it.time, 'type="time"')}</div>
+    ${pick('rep', [['once', '한 번'], ['year', '해마다']], isNew ? '' : yearly(it) ? 'year' : 'once')}
+    ${isNew ? '<small class="soft hint">안 고르면 생일·기념일만 해마다 떠요</small>' : ''}
     ${whoPick(it.who)}
     ${field('장소', 'place', it.place || '', 'maxlength="40" list="placeList" autocomplete="off" placeholder="병원 이름, 식당, 부모님 댁"')}
     <datalist id="placeList">${places.map(p => `<option value="${esc(p)}"></option>`).join('')}</datalist>
