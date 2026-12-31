@@ -471,15 +471,18 @@ function payRule(r, ym, ev) {
   const type = r.type === 'in' ? 'in' : 'out';
   // 달러 카드는 달러로 적으면 원화로 바꿔 넣는다. 한 번 달러로 적은 줄은 다음에도 달러로 열린다
   const isUsd = r.cur === 'usd' || (r.cur !== 'krw' && /달러/.test(r.memo || ''));
+  const skip = () => { undoable(`${r.name}, ${ym[1] + 1}월은 낼 것 없음으로 해 뒀어요`, () => { put('rule', { ...r, skip: [...(Array.isArray(r.skip) ? r.skip : []), ymKey(ym)].slice(-24) }); }); };
   sheet(`<h2>${esc(r.name)} 확인</h2>
     ${field('금액', 'amt', isUsd ? '' : r.amt || '', 'inputmode="numeric" required')}
     ${fxPart(isUsd)}
     ${field(type === 'in' ? '들어온 날' : '나간 날', 'date', ruleDate(r, ym), 'type="date" required')}
     <div class="acts"><button class="main mag">확인</button><button type="button" data-act="skip">이번 달은 없음</button></div>`, ev, {
     msg: '',
-    skip: () => { undoable(`${r.name}, ${ym[1] + 1}월은 건너뛰었어요`, () => { put('rule', { ...r, skip: [...(Array.isArray(r.skip) ? r.skip : []), ymKey(ym)].slice(-24) }); }); },
+    skip,
     save: v => {
       const f = fxAmt(v, num(v.amt)), amt = f.amt, date = okDate(v.date) || ruleDate(r, ym);
+      // 0을 적고 확인을 누르면 "이번 달은 없음"과 같다(낼 돈이 없는 달에 0원을 적으려다 막힌다는 사용자 의견)
+      if (!amt && /^[0\s.,원$]+$/.test(String(v.amt || '')) && /0/.test(v.amt)) { skip(); return; }
       if (!amt) { toast(v.cur === 'usd' ? '달러 금액과 환율을 적어 주세요' : '금액을 적어 주세요'); return false; }
       undoable(`${r.name} ${type === 'in' ? '+' : ''}${won(amt)} 확인했어요`, () => {
         const c = v.cur === 'usd' ? 'usd' : 'krw';
