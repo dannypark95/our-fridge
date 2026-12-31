@@ -442,7 +442,9 @@ function ruleDate(r, ym) {
 function rulePaid(r, ym) { const k = ymKey(ym); return db.money.find(x => x.rule === r.id && (x.for ? x.for === k : inMonth(x, ym))); }
 // 이번 달은 안 나가는 줄(모아 둔 돈으로 냈거나 청구가 없는 달)은 건너뛴 달을 rule.skip에 남긴다
 function ruleSkip(r, ym) { return Array.isArray(r.skip) && r.skip.includes(ymKey(ym)); }
-function ruleDone(r, ym) { return !!rulePaid(r, ym) || ruleSkip(r, ym); }
+// 카드로 내는 것(관리비, 정수기, 구독)은 그 카드값 안에 들어 있다. 따로 확인하지 않고 쓴 돈에도 두 번 세지 않는다
+function viaCard(r) { return r.card && r.type !== 'in' ? db.rule.find(x => x.id === r.card && x.id !== r.id && x.type !== 'in') : undefined; }
+function ruleDone(r, ym) { return !!rulePaid(r, ym) || ruleSkip(r, ym) || !!viaCard(r); }
 // 정해진 금액이 없는 통장(월급)의 한 달: 들어온 돈, 나간 돈, 남은 돈, 아직 나갈 정해진 것
 // 한도가 있는 것(복지카드)은 해마다 1월 1일에 새로 시작한다. 그 해에 쓴 것만 센다
 function limUsed(p, year) {
@@ -512,7 +514,7 @@ function ruleGrp(r) {
   return '고정비';
 }
 function ruleRow(r, ym, tag) {
-  const act = ruleDone(r, ym) ? '<span class="soft">확인함</span>' : `<button type="button" class="link" data-pay="${esc(r.id)}" data-ym="${ym[0]}-${ym[1]}">확인</button>`;
+  const act = ruleDone(r, ym) ? `<span class="soft">${rulePaid(r, ym) || !viaCard(r) ? '확인함' : '카드로'}</span>` : `<button type="button" class="link" data-pay="${esc(r.id)}" data-ym="${ym[0]}-${ym[1]}">확인</button>`;
   const day = Math.min(Math.max(1, Number(r.day) || 1), 31), rd = parse(ruleDate(r, ym));
   const moved = rd.getDate() !== Math.min(day, new Date(ym[0], ym[1] + 1, 0).getDate()) ? `이번에는 ${rd.getDate()}일(${[...WD][rd.getDay()]})` : '';
   const sub = [tag ? (r.type === 'in' ? '들어오는 날' : '나가는 날') : `매달 ${day}일`, Number(r.amt) ? (r.type === 'in' ? '+' : '') + won(r.amt) : '달마다 다름', tag ? '' : r.who, tag ? '' : r.memo, moved].map(x => esc(x || '')).filter(Boolean).join(' · ');
@@ -582,9 +584,10 @@ function ruleSheet(r, ev) {
     ${pick('type', [['out', '나가는 돈'], ['in', '들어오는 돈']], r.type === 'in' ? 'in' : 'out')}
     ${whoPick(r.who)}
     ${field('메모', 'memo', r.memo || '', 'maxlength="30" placeholder="자동이체, 달러 카드"')}
-    <details class="opt" ${isNew ? '' : 'open'}><summary>더 자세히<small class="soft">통장, 묶음, 끝나는 날</small></summary>
+    <details class="opt" ${isNew ? '' : 'open'}><summary>더 자세히<small class="soft">카드로 내는 것, 묶음, 끝나는 날</small></summary>
     ${db.pot.length ? '<small class="soft hint">어느 통장·카드에서</small>' + pick('pot', db.pot.map(p => [p.id, p.name]), r.pot) : ''}
     <small class="soft hint gap">묶음</small>${pick('grp', [['', '알아서'], ...RULE_GRPS.filter(g => g !== '들어오는 돈').map(g => [g, g])], RULE_GRPS.includes(r.grp) ? r.grp : '')}
+    ${(cards => cards.length ? '<small class="soft hint gap">카드로 내면 그 카드값에 들어 있어서 따로 확인하지 않아요</small>' + pick('card', [['', '통장에서'], ...cards.map(c => [c.id, c.name])], cards.some(c => c.id === r.card) ? r.card : '') : '')(db.rule.filter(c => c.id !== r.id && c.type !== 'in' && ruleGrp(c) === '카드값' && !c.card))}
     ${saves().length ? '<small class="soft hint gap">적금이면, 적을 때 모아 둔 돈에 더하기</small>' + pick('save', [['', '안 더함'], ...saves().map(a => [a.id, a.name])], saves().some(a => a.id === r.save) ? r.save : '') : ''}
     ${field('약정·구독이 끝나는 날', 'end', okDate(r.end) || '', 'type="date"')}
     <div class="quick"><button type="button" data-days="">끝나는 날 없음</button><button type="button" data-days="365">1년 뒤</button><button type="button" data-days="730">2년 뒤</button></div>
@@ -733,16 +736,17 @@ function rMoney() {
 
   if (db.rule.length) {
     // 날짜가 된 것만 "확인할 것"으로 먼저 보이고, 전체(묶음별)는 접어 둔다. 열네 줄이 늘 펼쳐져 있으면 분석과 내역이 멀어진다
-    const t = today(), rows = db.rule.map(r => ({ r, d: ruleDate(r, st.mm), paid: rulePaid(r, st.mm), skip: ruleSkip(r, st.mm) }));
+    const t = today(), rows = db.rule.map(r => ({ r, d: ruleDate(r, st.mm), paid: rulePaid(r, st.mm), skip: ruleSkip(r, st.mm), via: viaCard(r) }));
     const byDate = (x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : 0, ymAttr = `data-ym="${st.mm[0]}-${st.mm[1]}"`;
-    const one = ({ r, d, paid, skip }, flat) => {
+    const one = ({ r, d, paid, skip, via }, flat) => {
       const ed = okDate(r.end) ? parse(r.end) : null;
       // 이름이나 묶음 제목에 이미 있는 말(예은 용돈의 "예은", 구독 묶음의 "구독")은 되풀이하지 않는다
-      const sub = [r.who === '같이' || (r.name || '').includes(r.who) ? '' : r.who, r.memo === ruleGrp(r) ? '' : r.memo, ed ? `${String(ed.getFullYear()).slice(2)}년 ${ed.getMonth() + 1}월까지` : ''].filter(Boolean).map(esc).join(' · ');
+      const sub = [via ? via.name + '로' : '', r.who === '같이' || (r.name || '').includes(r.who) ? '' : r.who, r.memo === ruleGrp(r) ? '' : r.memo, ed ? `${String(ed.getFullYear()).slice(2)}년 ${ed.getMonth() + 1}월까지` : ''].filter(Boolean).map(esc).join(' · ');
       const amt = paid ? paid.amt : Number(r.amt) || 0, sign = r.type === 'in' ? '+' : '';
       const right = paid
         ? `<span class="ramt ${sign ? 'plus' : ''}">${sign}${won(amt)}</span><span class="rok" aria-label="확인함">${IC_OK}</span>`
         : skip ? `<button type="button" class="link off" data-unskip="${esc(r.id)}" ${ymAttr}>이번 달 없음</button>`
+        : via ? (amt ? `<span class="ramt soft">${won(amt)}</span>` : '')
         : `${amt ? `<span class="ramt soft">${sign}${won(amt)}</span>` : ''}<button type="button" class="link" data-pay="${esc(r.id)}" ${ymAttr}>확인</button>`;
       // "확인할 것"(처음 이름은 "적을 것". 워딩이 어색하다는 사용자 의견으로 2026-12-30에 바꿈)은 할 일처럼 보인다: 왼쪽 체크 칸, 이름, 며칠 지났는지. 칸이나 줄을 누르면 금액 적는 창이 뜬다
       if (flat) {
@@ -750,16 +754,16 @@ function rMoney() {
         const info = [`${parse(d).getDate()}일`, late > 0 ? `${late}일 지남` : '오늘', r.who === '같이' ? '' : r.who].filter(Boolean).map(esc).join(' · ');
         return `<li class="rr do"><button type="button" class="chk" data-pay="${esc(r.id)}" ${ymAttr} aria-label="${esc(r.name)} 확인"></button><button type="button" class="txt" data-pay="${esc(r.id)}" ${ymAttr}><b>${esc(r.name)}</b><small class="soft">${info}</small></button>${amt ? `<span class="ramt soft">${sign}${won(amt)}</span>` : ''}</li>`;
       }
-      return `<li class="rr ${paid || skip ? 'paid' : ''}"><span class="rd ${!flat && !paid && !skip && d <= t ? 'red' : ''}">${parse(d).getDate()}일</span><button type="button" class="txt" data-rule="${esc(r.id)}"><b>${esc(r.name)}</b><small class="soft">${sub}</small></button>${right}</li>`;
+      return `<li class="rr ${paid || skip || via ? 'paid' : ''}"><span class="rd ${!flat && !paid && !skip && !via && d <= t ? 'red' : ''}">${parse(d).getDate()}일</span><button type="button" class="txt" data-rule="${esc(r.id)}"><b>${esc(r.name)}</b><small class="soft">${sub}</small></button>${right}</li>`;
     };
     // 지난달은 그 달에 적은 것이 하나라도 있을 때만 챙긴다. 앱을 쓰기 전의 달까지 "확인할 것"으로 조르지 않는다
     const live = isNow || cur.length > 0;
-    const todo = live ? rows.filter(x => !x.paid && !x.skip && x.d <= t).sort(byDate) : [];
-    const next = rows.filter(x => !x.paid && !x.skip && x.d > t).sort(byDate)[0];
+    const todo = live ? rows.filter(x => !x.paid && !x.skip && !x.via && x.d <= t).sort(byDate) : [];
+    const next = rows.filter(x => !x.paid && !x.skip && !x.via && x.d > t).sort(byDate)[0];
     const ends = isNow ? ruleEnds() : [];
     if (ends.length) h += `<h2 class="rh">곧 끝나는 것<small class="soft">다시 약정하거나 바꿀 때</small></h2><ul class="rules">${ends.map(({ r, d }) => `<li class="rr"><span class="rd ${d <= 7 ? 'red' : ''}">${d >= 0 ? 'D-' + d : '지남'}</span><button type="button" class="txt" data-rule="${esc(r.id)}"><b>${esc(r.name)}</b><small class="soft">${esc(nice(r.end))}에 ${d < 0 ? '끝났어요' : '끝나요'}</small></button></li>`).join('')}</ul>`;
     if (todo.length) h += `<h2 class="rh">확인할 것<small class="soft">${todo.length}개</small></h2><ul class="rules">${todo.map(x => one(x, true)).join('')}</ul>`;
-    const done = rows.filter(x => x.paid || x.skip).length;
+    const done = rows.filter(x => x.paid || x.skip || x.via).length;
     const allDone = done === rows.length;
     // 방금 마지막 줄을 적어 다 끝난 그 한 번만 체크가 그려진다
     const drawNow = st.ruleDone === false && allDone; st.ruleDone = allDone;
@@ -818,7 +822,7 @@ function rMoney() {
     const say = [];
     if (prev && total) { const d = total - prev; say.push(`지난달보다 <b>${won(Math.abs(d))}</b> ${d > 0 ? '더' : '덜'} 나갔어요`); }
     if (used.length > 1) say.push(`적은 ${used.length}달 평균은 한 달 <b>${won(avg)}</b>`);
-    const fixed = db.rule.filter(r => r.type !== 'in').map(r => {
+    const fixed = db.rule.filter(r => r.type !== 'in' && !viaCard(r)).map(r => {
       if (Number(r.amt)) return Number(r.amt);
       const p = db.money.filter(x => x.rule === r.id).sort((a, b) => a.date < b.date ? 1 : -1)[0];
       return p ? Number(p.amt) || 0 : 0;

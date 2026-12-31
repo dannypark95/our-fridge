@@ -37,7 +37,7 @@ function summary(rows, now) {
     if (r.type === 'in') while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1);
     return ymd(d);
   };
-  const done = r => (Array.isArray(r.skip) && r.skip.includes(ym)) ||
+  const done = r => (Array.isArray(r.skip) && r.skip.includes(ym)) || (r.card && r.type !== 'in' && of('rule').some(x => x.id === r.card)) ||
     of('money').some(x => x.rule === r.id && (x.for ? x.for === ym : String(x.date || '').slice(0, 7) === ym));
   const due = of('rule').filter(r => ruleDate(r) <= t && !done(r));
 

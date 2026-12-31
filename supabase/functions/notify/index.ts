@@ -46,7 +46,8 @@ async function morning(): Promise<Msg | null> {
   const rules = of("rule").filter((d) => {
     const day = Math.min(Math.max(1, Number(d.data.day) || 1), lastDay);
     const skipped = Array.isArray(d.data.skip) && d.data.skip.includes(ym);
-    return ym + "-" + String(day).padStart(2, "0") === today && !paid.has(d.id) && !skipped;
+    // 카드로 내는 것(card)은 그 카드값에 들어 있어 따로 확인하지 않는다
+    return ym + "-" + String(day).padStart(2, "0") === today && !paid.has(d.id) && !skipped && !d.data.card;
   });
   if (rules.length) parts.push("가계부에서 확인할 것 " + list(rules.map((d) => String(d.data.name))));
 
