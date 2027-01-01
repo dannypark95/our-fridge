@@ -292,12 +292,12 @@ const EV_PICS = {
   meal: '<path d="M4 12h16a8 8 0 0 1-16 0z" fill="#fff0d6"/><path d="M9 20h6M8.500 9c0-1.200 1-1.300 1-2.500M12.500 9c0-1.200 1-1.300 1-2.500M16.500 9c0-1.200 1-1.300 1-2.500"/>',
   etc: '<circle cx="12" cy="12" r="7.500" fill="#f1e7d8"/><path d="M12 8v4.200l2.600 1.600"/>'
 };
-const EV_WORDS = [['cake', /생일|생신|돌잔치/], ['heart', /결혼|웨딩|기념일|데이트/], ['hosp', /병원|진료|검진|치과|안과|라식|난임|산부인과|주사|접종|약국|수술/], ['church', /예배|교회|성당|미사|기도|수련회|성경/], ['plane', /여행|비행|공항|출장|휴가|출국|귀국/], ['gym', /운동|헬스|필라테스|요가|러닝|수영|등산|골프|테니스/], ['work', /회사|회의|출근|면접|미팅|야근|워크숍/], ['meal', /식사|저녁|점심|아침|브런치|밥|약속|모임|회식|파티|집들이/]];
+const EV_WORDS = [['cake', /생일|생신|돌잔치/], ['heart', /기념일|데이트/], ['hosp', /병원|진료|검진|치과|안과|라식|난임|산부인과|주사|접종|약국|수술/], ['church', /예배|교회|성당|미사|기도|수련회|성경/], ['plane', /여행|비행|공항|출장|휴가|출국|귀국/], ['gym', /운동|헬스|필라테스|요가|러닝|수영|등산|골프|테니스/], ['work', /회사|회의|출근|면접|미팅|야근|워크숍/], ['meal', /식사|저녁|점심|아침|브런치|밥|약속|모임|회식|파티|집들이/]];
 function evPic(title) { const k = EV_WORDS.find(([, re]) => re.test(title || '')); return `<svg class="pic" viewBox="0 0 24 24" aria-hidden="true">${EV_PICS[k ? k[0] : 'etc'].replace(/(\.\d)00/g, '$1')}</svg>`; }
 function calRow(x, withDate) {
   const past = calPast(x);
   const sub = [past ? '지남' : '', withDate ? nice(x.date) : '', niceTime(x.time), x.place, x.who, x.memo, yearly(x) ? '해마다' : ''].filter(Boolean).map(esc).join(' · ');
-  return `<li data-id="${esc(x.id)}" class="${past ? 'past' : ''}">${evPic(x.title)}<button type="button" class="txt" data-do="edit"><b>${esc(x.title)}</b><small class="soft">${sub}</small></button>${x.who === '같이' ? db.fam.map(f => face(f.face, 26)).join('') : faceOf(x.who, 30)}</li>`;
+  return `<li data-id="${esc(x.id)}" class="${past ? 'past' : ''}">${withDate ? '' : evPic(x.title)}<button type="button" class="txt" data-do="edit"><b>${esc(x.title)}</b><small class="soft">${sub}</small></button>${x.who === '같이' ? db.fam.map(f => face(f.face, 26)).join('') : faceOf(x.who, 30)}</li>`;
 }
 
 // 날짜의 하트(2027-01-01, 사용자 요청): 날마다 빈 하트나 꽉 찬 하트를 하나 붙인다. 뜻은 둘이 정한다
