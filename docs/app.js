@@ -300,18 +300,32 @@ function calRow(x, withDate) {
   return `<li data-id="${esc(x.id)}" class="${past ? 'past' : ''}">${evPic(x.title)}<button type="button" class="txt" data-do="edit"><b>${esc(x.title)}</b><small class="soft">${sub}</small></button>${x.who === '같이' ? db.fam.map(f => face(f.face, 26)).join('') : faceOf(x.who, 30)}</li>`;
 }
 
+// 날짜의 하트(2027-01-01, 사용자 요청): 날마다 빈 하트나 꽉 찬 하트를 하나 붙인다. 뜻은 둘이 정한다
+// 새 종류를 만들지 않고 cal의 정해 둔 한 줄(날짜 없는 줄이라 일정 목록·알림·위젯에 뜨지 않는다)의 days에 날짜마다 o(빈)·f(꽉 찬)로 둔다
+const HEART_ID = '00000000-0000-4000-8000-00000000ea27';
+function hearts() { const h = db.cal.find(x => x.id === HEART_ID); return h && h.days && typeof h.days === 'object' ? h.days : {}; }
+function heartSvg(v, cls) { return `<svg class="${cls} ${v === 'f' ? 'f' : v === 'o' ? 'o' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20C6 16 3.5 12.7 3.5 9.5A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 8.5 1.900c0 3.200-2.500 6.500-8.500 10.500z"/></svg>`.replace(/(\.\d)00/g, '$1'); }
+function heartMark(hs, s) { return hs[s] === 'o' || hs[s] === 'f' ? heartSvg(hs[s], 'hm') : ''; }
+function heartCycle(day) {
+  const days = { ...hearts() }, next = days[day] === 'o' ? 'f' : days[day] === 'f' ? '' : 'o';
+  if (next) days[day] = next; else delete days[day];
+  put('cal', { id: HEART_ID, days });
+  toast(next === 'o' ? '빈 하트를 붙였어요' : next === 'f' ? '꽉 찬 하트로 바꿨어요' : '하트를 뗐어요');
+}
+
 function rCal() {
   const [y, m] = st.ym;
   const first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
   const marks = dayMarks();
-  const t = today();
+  const t = today(), hs = hearts(), hv = hs[st.day] === 'o' || hs[st.day] === 'f' ? hs[st.day] : '';
   let h = [...WD].map(w => `<span>${w}</span>`).join('') + '<b></b>'.repeat(first);
   for (let d = 1; d <= days; d++) {
     const s = ymd(new Date(y, m, d));
-    h += `<button type="button" data-day="${s}" class="${s === t ? 'today' : ''} ${s === st.day ? 'sel' : ''} ${marks.has(s) ? 'has' : ''} ${marks.pay.has(s) ? 'pay' : ''}"><i>${d}</i></button>`;
+    h += `<button type="button" data-day="${s}" class="${s === t ? 'today' : ''} ${s === st.day ? 'sel' : ''} ${marks.has(s) ? 'has' : ''} ${marks.pay.has(s) ? 'pay' : ''}"><i>${d}</i>${heartMark(hs, s)}</button>`;
   }
   $('#grid').innerHTML = h;
-  $('#dayTitle').textContent = st.day === t ? '오늘' : nice(st.day);
+  // 고른 날 제목 옆의 하트: 누를 때마다 없음 → 빈 하트 → 꽉 찬 하트 → 없음
+  $('#dayTitle').innerHTML = `<span>${st.day === t ? '오늘' : esc(nice(st.day))}</span><button type="button" id="heartBtn" aria-label="${hv === 'f' ? '꽉 찬 하트' : hv === 'o' ? '빈 하트' : '하트 없음'}, 누르면 바뀌어요">${heartSvg(hv, 'hb')}</button>`;
 
   const byTime = (a, b) => String(a.time || '').localeCompare(String(b.time || ''));
   const ev = calOn(st.day).sort(byTime).map(x => calRow(x, false));
@@ -1167,11 +1181,11 @@ function dayMarks() {
 
 /* 오늘: 열자마자 챙길 것만 보여 준다. 누르면 그 화면으로 간다 */
 function rWeek() {
-  const t = today(), now = new Date(), marks = dayMarks();
+  const t = today(), now = new Date(), marks = dayMarks(), hs = hearts();
   let h = [...WD].map(w => `<span>${w}</span>`).join('');
   for (let i = 0; i < 7; i++) {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay() + i), s = ymd(d);
-    h += `<button type="button" data-day="${s}" class="${s === t ? 'sel' : ''} ${marks.has(s) ? 'has' : ''} ${marks.pay.has(s) ? 'pay' : ''}"><i>${d.getDate()}</i></button>`;
+    h += `<button type="button" data-day="${s}" class="${s === t ? 'sel' : ''} ${marks.has(s) ? 'has' : ''} ${marks.pay.has(s) ? 'pay' : ''}"><i>${d.getDate()}</i>${heartMark(hs, s)}</button>`;
   }
   return h;
 }
@@ -1944,6 +1958,7 @@ function wire() {
     if (q('[data-car]')) return carSheet(e);
     if ((b = q('[data-tab]'))) return setTab(b.dataset.tab);
     if ((b = q('[data-seg]'))) { st[b.dataset.seg] = b.dataset.v; return render(); }
+    if (q('#heartBtn')) return heartCycle(st.day);
     if ((b = q('[data-day]'))) {
       st.day = b.dataset.day;
       const d = parse(st.day);

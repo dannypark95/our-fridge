@@ -206,6 +206,16 @@ ul.arrive li:nth-child(n+5) { animation-delay: .16s; }
 .legend i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); margin-right: 6px; vertical-align: 2px; }
 .legend i.pay { background: var(--plus); }
 #dayTitle, #nextTitle { margin: 22px 0 10px; }
+/* 날짜의 하트: 달력 칸 오른쪽 위의 작은 하트와, 고른 날 제목 옆의 누르는 하트 */
+#dayTitle { display: flex; align-items: center; justify-content: space-between; }
+#heartBtn { flex: none; width: 44px; height: 44px; margin: -10px -10px -10px 0; display: grid; place-items: center; transition: transform .12s ease-out; }
+#heartBtn:active { transform: scale(.88); }
+.hb { width: 26px; height: 26px; fill: none; stroke: var(--ink); stroke-width: 1.8; stroke-linejoin: round; opacity: var(--soft); }
+.hb.o { stroke: var(--red); opacity: 1; }
+.hb.f { stroke: var(--red); fill: var(--red); opacity: 1; }
+.hm { position: absolute; top: 0; left: 50%; margin-left: 9px; width: 13px; height: 13px; fill: var(--white); stroke: var(--red); stroke-width: 2.4; stroke-linejoin: round; }
+.hm.f { fill: var(--red); }
+#week button { position: relative; }
 
 /* 가계부 */
 #dash { margin-top: 10px; }
