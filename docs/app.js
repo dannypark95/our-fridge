@@ -486,7 +486,10 @@ function rulePaid(r, ym) { const k = ymKey(ym); return db.money.find(x => x.rule
 function ruleSkip(r, ym) { return Array.isArray(r.skip) && r.skip.includes(ymKey(ym)); }
 // 카드로 내는 것(관리비, 정수기, 구독)은 그 카드값 안에 들어 있다. 따로 확인하지 않고 쓴 돈에도 두 번 세지 않는다
 // 카드로 쓴 것(money.card): 내역에는 남지만 쓴 돈·남은 돈 셈에는 넣지 않는다. 돈은 그 카드값을 확인할 때 한 번만 센다
-function cardRules() { return db.rule.filter(r => r.type !== 'in' && ruleGrp(r) === '카드값'); }
+// 한 건씩 적는 카드는 실적을 채워야 하는 카드뿐이다(사용자가 정함). 다른 카드는 카드값만 확인한다
+function cardRules() { return db.rule.filter(r => r.type !== 'in' && r.perf); }
+// 그 카드로 이번 달에 쓴 것: 한 건씩 적은 것과, 그 카드로 내는 정해진 것 중 금액을 아는 것
+function cardUse(r, ym) { return cardSpent(r.id, ym) + sum(db.rule.filter(x => x.card === r.id && x.id !== r.id && x.type !== 'in' && !ruleSkip(x, ym))); }
 function cardOf(x) { return x.card ? db.rule.find(r => r.id === x.card) : undefined; }
 function cardSpent(id, ym) { return sum(db.money.filter(x => x.card === id && x.type !== 'in' && inMonth(x, ym))); }
 function viaCard(r) { return r.card && r.type !== 'in' ? db.rule.find(x => x.id === r.card && x.id !== r.id && x.type !== 'in') : undefined; }
@@ -636,13 +639,15 @@ function ruleSheet(r, ev) {
     <small class="soft hint gap">묶음</small>${pick('grp', [['', '알아서'], ...RULE_GRPS.filter(g => g !== '들어오는 돈').map(g => [g, g])], RULE_GRPS.includes(r.grp) ? r.grp : '')}
     ${(cards => cards.length ? '<small class="soft hint gap">카드로 내면 그 카드값에 들어 있어서 따로 확인하지 않아요</small>' + pick('card', [['', '통장에서'], ...cards.map(c => [c.id, c.name])], cards.some(c => c.id === r.card) ? r.card : '') : '')(db.rule.filter(c => c.id !== r.id && c.type !== 'in' && ruleGrp(c) === '카드값' && !c.card))}
     ${saves().length ? '<small class="soft hint gap">적금이면, 적을 때 모아 둔 돈에 더하기</small>' + pick('save', [['', '안 더함'], ...saves().map(a => [a.id, a.name])], saves().some(a => a.id === r.save) ? r.save : '') : ''}
+    <small class="soft hint gap">실적을 채워야 하는 카드면, 쓴 것을 한 건씩 적고 얼마 남았는지 봐요</small>${pick('perf', [['', '아님'], ['y', '실적 카드']], r.perf ? 'y' : '')}
+    ${field('한 달 실적 금액', 'goal', r.goal || '', 'inputmode="numeric" placeholder="300,000"')}
     ${field('약정·구독이 끝나는 날', 'end', okDate(r.end) || '', 'type="date"')}
     <div class="quick"><button type="button" data-days="">끝나는 날 없음</button><button type="button" data-days="365">1년 뒤</button><button type="button" data-days="730">2년 뒤</button></div>
     </details>
     ${hist.length ? `<div class="hist"><b>지난 기록</b>${hist.map(x => `<span class="row"><span>${parse(x.date).getFullYear() === new Date().getFullYear() ? '' : parse(x.date).getFullYear() + '년 '}${parse(x.date).getMonth() + 1}월</span><span>${won(x.amt)}</span></span>`).join('')}${hist.length > 1 ? `<span class="row soft"><span>평균</span><span>${won(sum(hist) / hist.length)}</span></span>` : ''}</div>` : ''}
     <div class="acts"><button class="main mag">저장</button>${isNew ? '<button type="button" data-act="close">닫기</button>' : '<button type="button" class="del" data-act="del">지우기</button>'}</div>`, ev, {
     msg: isNew ? '추가했어요' : '저장했어요',
-    save: v => put('rule', { ...r, ...v, name: v.name.trim(), memo: (v.memo || '').trim(), amt: num(v.amt) || '', day: Math.min(31, Math.max(1, num(v.day) || 1)), end: okDate(v.end) || '' }),
+    save: v => put('rule', { ...r, ...v, name: v.name.trim(), memo: (v.memo || '').trim(), amt: num(v.amt) || '', day: Math.min(31, Math.max(1, num(v.day) || 1)), end: okDate(v.end) || '', perf: v.perf === 'y', goal: num(v.goal) || '' }),
     del: () => del('rule', r.id),
     close: () => {}
   });
@@ -788,8 +793,8 @@ function rMoney() {
     const one = ({ r, d, paid, skip, via }, flat) => {
       const ed = okDate(r.end) ? parse(r.end) : null;
       // 이름이나 묶음 제목에 이미 있는 말(예은 용돈의 "예은", 구독 묶음의 "구독")은 되풀이하지 않는다
-      const used = cardSpent(r.id, st.mm);
-      const sub = [via ? via.name + '로' : '', used ? `${st.mm[1] + 1}월에 쓴 것 ${won(used)}` : '', r.who === '같이' || (r.name || '').includes(r.who) ? '' : r.who, r.memo === ruleGrp(r) ? '' : r.memo, ed ? `${String(ed.getFullYear()).slice(2)}년 ${ed.getMonth() + 1}월까지` : ''].filter(Boolean).map(esc).join(' · ');
+      const used = r.perf ? cardUse(r, st.mm) : cardSpent(r.id, st.mm), goal = r.perf ? Number(r.goal) || 0 : 0;
+      const sub = [via ? via.name + '로' : '', goal ? `실적 ${won(used)} / ${won(goal)}` : used ? `${st.mm[1] + 1}월에 쓴 것 ${won(used)}` : '', r.who === '같이' || (r.name || '').includes(r.who) ? '' : r.who, r.memo === ruleGrp(r) ? '' : r.memo, ed ? `${String(ed.getFullYear()).slice(2)}년 ${ed.getMonth() + 1}월까지` : ''].filter(Boolean).map(esc).join(' · ');
       const amt = paid ? paid.amt : Number(r.amt) || 0, sign = r.type === 'in' ? '+' : '';
       const right = paid
         ? `<span class="ramt ${sign ? 'plus' : ''}">${sign}${won(amt)}</span><span class="rok" aria-label="확인함">${IC_OK}</span>`
@@ -923,14 +928,16 @@ function rMoney() {
 function moneySheet(it, ev) {
   const isNew = !it;
   it = it || { id: crypto.randomUUID(), type: 'out', amt: '', memo: '', cat: '', date: today(), pot: st.payCard ? '' : st.pot, card: st.payCard || '', who: me(), at: Date.now() };
-  const cards = cardRules();
+  // 실적 카드가 아닌 카드로 적어 둔 줄을 고칠 때는 그 카드도 고를 수 있게 둔다(빠지면 저장할 때 카드가 지워진다)
+  const cards = cardRules(), own = cardOf(it);
+  if (own && !cards.includes(own)) cards.push(own);
   sheet(`<h2>${isNew ? '가계부 적기' : esc(it.memo || it.cat || '수입')}</h2>
     ${field('금액', 'amt', it.usd || it.amt, 'inputmode="numeric" required placeholder="0" class="amt"')}
     ${fxPart(!!it.usd, it.rate)}
     ${field('내용', 'memo', it.memo, 'placeholder="점심, 이마트"')}
     ${pick('type', [['out', '지출'], ['in', '수입']], it.type === 'in' ? 'in' : 'out')}
     ${db.pot.length ? pick('pot', [...db.pot.map(p => [p.id, p.name]), ...cards.map(r => ['card:' + r.id, r.name])], it.card ? 'card:' + it.card : it.pot) : ''}
-    ${cards.length ? '<small class="hint soft">카드를 고르면 내역에만 남고, 돈은 그 카드값을 확인할 때 한 번만 세요</small>' : ''}
+    ${cards.length ? '<small class="hint soft">실적 카드로 쓴 것은 내역과 실적에 남고, 돈은 카드값을 확인할 때 한 번만 세요</small>' : ''}
     <details class="opt" ${isNew ? '' : 'open'}><summary>분류<small class="soft">${isNew ? '안 고르면 내용을 보고 알아서' : ''}</small></summary>
     ${pick('cat', [...(isNew ? [['', '알아서']] : []), ...CATS.map(c => [c, c])], isNew ? '' : it.cat || '기타')}</details>
     ${field('날짜', 'date', okDate(it.date), 'type="date" required')}
@@ -1304,6 +1311,11 @@ function rHome() {
 // 차를 가지고 나가 있으면 지난 주차 자리를 보여 주지 않는다(운전 중인데 "집 B2"가 떠 있으면 헷갈린다는 사용자 의견)
   if (car && car.place) tiles.push(tile('data-car', IC.car, '주차', car.out ? '나가 있음' : [car.place, car.spot].filter(Boolean).join(' '), [car.who, carWhen(car.at)].filter(Boolean).join(' · ')));
 
+  // 실적 카드: 이번 달에 얼마 썼고 실적까지 얼마 남았는지
+  for (const r of cardRules()) {
+    const ymN = [now.getFullYear(), now.getMonth()], use = cardUse(r, ymN), goal = Number(r.goal) || 0;
+    tiles.push(tile('data-tab="money"', IC.money, r.name + ' 실적', goal ? (use >= goal ? '다 채움' : won(goal - use) + ' 남음') : won(use) + ' 씀', goal ? `${won(use).replace('원', '')} / ${won(goal)}` : '실적 금액 정하기'));
+  }
   const byTime = (a, b) => String(a.time || '').localeCompare(String(b.time || ''));
   const ev = calOn(t).filter(x => !calPast(x)).sort(byTime);
   const nx = db.cal.map(x => calNext(x, t)).filter(x => okDate(x.date) && x.date > t).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : byTime(a, b))[0];
