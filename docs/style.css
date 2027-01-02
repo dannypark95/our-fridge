@@ -529,3 +529,4 @@ body { overflow-x: clip; }
 #app ul.ghost { position: fixed; z-index: 4; margin: 0; pointer-events: none; }
 .burst { position: fixed; z-index: 21; width: 0; height: 0; pointer-events: none; }
 .burst i { position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--red); }
+.burst b { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--red); opacity: 0; }

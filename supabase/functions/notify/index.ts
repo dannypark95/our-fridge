@@ -38,6 +38,12 @@ async function morning(): Promise<Msg | null> {
   const yearly = (x: Record<string, unknown>) => /^\d{4}-\d\d-\d\d$/.test(String(x.date || "")) && (x.rep === "year" || (x.rep !== "once" && /생일|생신|기념일/.test(String(x.title || ""))));
   const ev = of("cal").filter((d) => d.data.date === today || (yearly(d.data) && String(d.data.date) < today && String(d.data.date).slice(5) === today.slice(5)));
   if (ev.length) parts.push("오늘 일정 " + list(ev.map((d) => String(d.data.title))));
+  // 다가오는 것: 내일 일정은 전날 아침에, 생일·기념일은 이레 전에도 한 번 알린다
+  const on = (day: string) => of("cal").filter((d) => d.data.date === day || (yearly(d.data) && String(d.data.date) < day && String(d.data.date).slice(5) === day.slice(5)));
+  const tmr = on(tomorrow);
+  if (tmr.length) parts.push("내일 " + list(tmr.map((d) => String(d.data.title))));
+  const wk = on(kst(7)).filter((d) => yearly(d.data));
+  if (wk.length) parts.push("7일 뒤 " + list(wk.map((d) => String(d.data.title))));
 
   const todo = of("todo").filter((d) => !d.data.done && d.data.due && String(d.data.due) <= today);
   if (todo.length) parts.push("할 일 " + list(todo.map((d) => String(d.data.title))));

@@ -1031,15 +1031,21 @@ function render() {
       ghost(o);
     });
     if (tap && $('.chk.on.squash')) burst(tap.left + tap.width / 2, tap.top + tap.height / 2);
+    const fresh = [];
     now.forEach((li, k) => {
       const top = li.getBoundingClientRect().top;
       if (before.has(k)) {
         const d = before.get(k) - top;
         if (Math.abs(d) > 2) li.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 340, easing: 'cubic-bezier(.2,.9,.3,1)' });
       } else if (before.size || arrived) {
+        fresh.push(li);
         li.animate([{ opacity: 0, transform: 'translateY(-10px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.9,.3,1)' });
       }
     });
+    if (fresh.length === 1 && !olds.some(o => !now.has(o.k) && !ids.has(o.li.dataset.id))) {
+      const r = fresh[0].getBoundingClientRect();
+      if (r.top > 60 && r.bottom < innerHeight - 90) burst(r.left + 30, r.top + r.height / 2, 6);
+    }
     if (oldTitle && oldTitle !== $('#title').textContent)
       $('#title').animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
   }
@@ -1066,6 +1072,9 @@ function burst(x, y, n = 7) {
   b.setAttribute('aria-hidden', 'true');
   b.style.left = x + 'px'; b.style.top = y + 'px';
   document.body.append(b);
+  const ring = document.createElement('b');
+  b.append(ring);
+  ring.animate([{ transform: 'scale(.3)', opacity: .7 }, { transform: 'scale(1)', opacity: 0 }], { duration: 420, easing: 'ease-out', fill: 'forwards' });
   for (let i = 0; i < n; i++) {
     const d = document.createElement('i'), a = i / n * Math.PI * 2 + .4, far = 20 + (i % 2) * 9;
     b.append(d);
@@ -1274,7 +1283,17 @@ function rHome() {
   const ev = calOn(t).filter(x => !calPast(x)).sort(byTime);
   const nx = db.cal.map(x => calNext(x, t)).filter(x => okDate(x.date) && x.date > t).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : byTime(a, b))[0];
   if (ev.length) out.push(block('cal', `오늘 일정 ${ev.length}개`, ev.map(x => line(x.title, [niceTime(x.time), x.place].filter(Boolean).join(' · '))).join('')));
-  else if (nx) out.push(block('cal', '다가오는 일정', line(nx.title, nice(nx.date))));
+  // 곧 다가오는 것: 이레 안의 일정(생일·기념일 포함)과 사흘 안에 나가거나 들어오는 정해진 돈
+  const ahead = n => ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n)), away = d => dday(d) === 1 ? '내일' : dday(d) + '일 뒤';
+  const in7 = ahead(7), in3 = ahead(3), ymNow = [now.getFullYear(), now.getMonth()], ymNext = [now.getFullYear(), now.getMonth() + 1];
+  const soon = db.cal.map(x => calNext(x, t)).filter(x => okDate(x.date) && x.date > t && x.date <= in7).map(x => ({ d: x.date, time: x.time, a: x.title, b: [away(x.date), niceTime(x.time)].filter(Boolean).join(' · ') }));
+  for (const ym of [ymNow, ymNext]) db.rule.forEach(r => {
+    const d = ruleDate(r, ym);
+    if (d > t && d <= in3 && !ruleDone(r, ym)) soon.push({ d, time: '', a: r.name + (r.type === 'in' ? ' 들어오는 날' : ' 나가는 날'), b: [away(d), Number(r.amt) ? won(r.amt) : ''].filter(Boolean).join(' · ') });
+  });
+  soon.sort((x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : byTime(x, y));
+  if (soon.length) out.push(block('cal', '곧 다가오는 것', soon.slice(0, 5).map(x => line(x.a, x.b)).join('')));
+  else if (!ev.length && nx) out.push(block('cal', '다가오는 일정', line(nx.title, nice(nx.date))));
 
   const td = db.todo.filter(x => !x.done && okDate(x.due) && x.due <= t).sort(todoSort);
   if (td.length) out.push(block('todo', `오늘 할 일 ${td.length}개`, '', '<ul data-kind="todo">' + td.slice(0, 5).map(todoRow).join('') + '</ul>'));
