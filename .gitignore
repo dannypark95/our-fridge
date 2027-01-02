@@ -3,3 +3,4 @@ supabase/3-member.sql
 supabase/.temp/
 node_modules/
 .claude/settings.local.json
+.claude/skills/

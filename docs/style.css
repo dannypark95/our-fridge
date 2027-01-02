@@ -65,6 +65,8 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px
 .card h2 { margin: 0 0 8px; }
 .card ul, #sheet ul { background: none; padding: 0; margin: 0; border-radius: 0; }
 .pic { flex: none; width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+/* 김 테마: 옅은 색 면이 밝은 선을 가려서 그림이 뿌옇게 보였다. 면만 어둡게 가라앉힌다 */
+[data-theme="gim"] .pic [fill^="#"] { fill-opacity: .3; }
 .sug .pic { width: 22px; height: 22px; margin-right: 5px; vertical-align: -5px; }
 /* 목록: 줄마다 밝은 면이고, 묶음의 처음과 끝만 모서리를 둥글린다. 분류 이름(.head)은 면 밖, 묶음 위에 놓인다 */
 #app ul:not(:empty) { margin: 12px 0; }
