@@ -524,3 +524,8 @@ body { overflow-x: clip; }
 .rules .rr .txt small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .opt .hint + .pick { margin-top: 4px; }
 .opt .hint.gap { margin-top: 16px; }
+
+/* 지운 줄이 빠져나가는 모습, 체크·하트에서 튀는 점 */
+#app ul.ghost { position: fixed; z-index: 4; margin: 0; pointer-events: none; }
+.burst { position: fixed; z-index: 21; width: 0; height: 0; pointer-events: none; }
+.burst i { position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--red); }

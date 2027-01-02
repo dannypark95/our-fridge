@@ -310,6 +310,11 @@ function heartCycle(day) {
   const days = { ...hearts() }, next = days[day] === 'o' ? 'f' : days[day] === 'f' ? '' : 'o';
   if (next) days[day] = next; else delete days[day];
   put('cal', { id: HEART_ID, days });
+  const hb = $('#heartBtn svg');
+  if (hb && hb.animate && !calm.matches) {
+    hb.animate([{ transform: 'scale(.6)' }, { transform: 'scale(1.25)' }, { transform: 'none' }], { duration: 320, easing: 'ease-out' });
+    if (next === 'f') { const r = hb.getBoundingClientRect(); burst(r.left + r.width / 2, r.top + r.height / 2, 8); }
+  }
   toast(next === 'o' ? '빈 하트를 붙였어요' : next === 'f' ? '꽉 찬 하트로 바꿨어요' : '하트를 뗐어요');
 }
 
@@ -1001,12 +1006,32 @@ function rowsNow() {
 }
 function render() {
   const moving = !calm.matches && loaded && lastTab === st.tab && document.body.animate;
-  const before = new Map();
-  if (moving) rowsNow().forEach((li, k) => before.set(k, li.getBoundingClientRect().top));
+  const before = new Map(), olds = [];
+  let tap = null;
+  if (moving) {
+    rowsNow().forEach((li, k) => {
+      const r = li.getBoundingClientRect();
+      before.set(k, r.top);
+      olds.push({ k, li, r, cls: li.parentNode.className });
+    });
+    const c = pulse && $$(`[data-view="${st.tab}"] li[data-id] .chk`).find(b => b.closest('li').dataset.id === pulse);
+    if (c) tap = c.getBoundingClientRect();
+  }
   const oldTitle = $('#title').textContent;
   draw();
   if (moving) {
-    rowsNow().forEach((li, k) => {
+    const now = rowsNow();
+    // 지운 줄은 그 자리에서 옆으로 빠지며 사라진다. 화면에서만 빠진 줄(다른 달, 접힌 목록)은 그냥 둔다
+    const ids = new Set();
+    for (const k in db) db[k].forEach(x => ids.add(x.id));
+    let n = 0;
+    olds.forEach(o => {
+      if (now.has(o.k) || ids.has(o.li.dataset.id) || n >= 6 || o.r.bottom < 0 || o.r.top > innerHeight) return;
+      n++;
+      ghost(o);
+    });
+    if (tap && $('.chk.on.squash')) burst(tap.left + tap.width / 2, tap.top + tap.height / 2);
+    now.forEach((li, k) => {
       const top = li.getBoundingClientRect().top;
       if (before.has(k)) {
         const d = before.get(k) - top;
@@ -1019,6 +1044,34 @@ function render() {
       $('#title').animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
   }
   lastTab = st.tab;
+}
+function ghost({ li, r, cls }) {
+  const host = $(`[data-view="${st.tab}"]`), ul = document.createElement('ul');
+  if (!host) return;
+  li.removeAttribute('data-id');
+  li.classList.remove('open');
+  ul.className = cls + ' ghost';
+  ul.setAttribute('aria-hidden', 'true');
+  ul.style.left = r.left + 'px'; ul.style.top = r.top + 'px'; ul.style.width = r.width + 'px';
+  ul.append(li);
+  host.append(ul);
+  ul.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(-36px) scale(.95)' }], { duration: 260, easing: 'cubic-bezier(.4,0,.8,.4)', fill: 'forwards' });
+  setTimeout(() => ul.remove(), 280);
+}
+// 체크하거나 하트를 채웠을 때 그 자리에서 작은 점들이 튄다
+function burst(x, y, n = 7) {
+  if (calm.matches || !document.body.animate) return;
+  const b = document.createElement('div');
+  b.className = 'burst';
+  b.setAttribute('aria-hidden', 'true');
+  b.style.left = x + 'px'; b.style.top = y + 'px';
+  document.body.append(b);
+  for (let i = 0; i < n; i++) {
+    const d = document.createElement('i'), a = i / n * Math.PI * 2 + .4, far = 20 + (i % 2) * 9;
+    b.append(d);
+    d.animate([{ transform: 'translate(0, 0) scale(1)', opacity: 1 }, { transform: `translate(${Math.cos(a) * far}px, ${Math.sin(a) * far}px) scale(.3)`, opacity: 0 }], { duration: 480, easing: 'cubic-bezier(.15,.8,.3,1)', fill: 'forwards' });
+  }
+  setTimeout(() => b.remove(), 520);
 }
 function draw() {
   if (!db.pot.some(p => p.id === st.pot)) st.pot = db.pot[0] ? db.pot[0].id : '';
